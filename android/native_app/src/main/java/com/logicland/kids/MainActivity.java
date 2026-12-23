@@ -6,7 +6,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -36,11 +38,13 @@ import java.util.Locale;
  *   <li>tasto Indietro di sistema che torna alla mappa invece di chiudere l'app;</li>
  *   <li>finestre confirm()/alert() native (es. "Azzera tutti i progressi");</li>
  *   <li>margini corretti con l'edge-to-edge di Android 15+ (barra di stato, fotocamera, tastiera);</li>
+ *   <li>barre di sistema dello stesso colore della schermata ({@code LLKAndroid.bars});</li>
  *   <li>timer JavaScript in pausa quando l'app non è visibile (giochi arcade).</li>
  * </ul>
  *
  * Compilabile con qualsiasi android.jar da API 23 in su: le API più recenti (30+) sono
  * usate via reflection, così il build funziona anche con gli strumenti Debian/Ubuntu.
+ * Le due app (telefono e tablet) nascono da questo stesso file: vedi android/build_apk.py.
  */
 public class MainActivity extends Activity {
 
@@ -51,20 +55,20 @@ public class MainActivity extends Activity {
             "(function(){try{return !!(window.LogicLand&&LogicLand.handleBack&&LogicLand.handleBack());}"
                     + "catch(e){return false;}})()";
 
-    /** Colori di sfondo della web-app (styles.css): azzurro in alto, crema in basso. */
-    private static final int BG_TOP = 0xFFEDF9FF;
-    private static final int BG_BOTTOM = 0xFFFFFAF4;
+    /** Cielo e terreno della schermata iniziale (art.js, NS.SKY e NS.GROUND): si vedono finché la web-app non dice i suoi. */
+    private static final int BG_TOP = 0xFF6F63FF;
+    private static final int BG_BOTTOM = 0xFFFFB0DC;
 
+    private FrameLayout root;
     private WebView webView;
     private volatile Speech speech;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC); // i tasti del volume regolano sempre suoni e voci
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackground(new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{BG_TOP, BG_BOTTOM}));
+        root = new FrameLayout(this);
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
             public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
@@ -74,7 +78,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        speech = new Speech(getApplicationContext());
+        if (usesDeviceVoice()) speech = new Speech(getApplicationContext());
 
         webView = new WebView(this);
         webView.setBackgroundColor(BG_TOP);
@@ -89,6 +93,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setSupportZoom(false);
+        settings.setTextZoom(100);                     // la grandezza dei testi la decide la web-app
 
         webView.setWebViewClient(new LocalOnlyClient());
         webView.setWebChromeClient(new DialogChromeClient());
@@ -97,9 +102,14 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        useDarkSystemBarIcons();
+        setBarColors(BG_TOP, BG_BOTTOM);
 
         webView.loadUrl(START_URL);
+    }
+
+    /** Voce del telefono, di riserva se manca una registrazione. Sul tablet non serve avviarla. */
+    protected boolean usesDeviceVoice() {
+        return true;
     }
 
     /** Indietro: prima chiede alla web-app di tornare alla mappa; dalla mappa esce come di consueto. */
@@ -174,6 +184,24 @@ public class MainActivity extends Activity {
         public void stopSpeaking() {
             Speech s = speech;
             if (s != null) s.stop();
+        }
+
+        /** Colori della schermata, come "#6f63ff": sopra per la barra di stato, sotto per quella di navigazione. */
+        @JavascriptInterface
+        public void bars(String top, String bottom) {
+            final int a, b;
+            try {
+                a = Color.parseColor(top);
+                b = Color.parseColor(bottom);
+            } catch (Throwable t) {
+                return; // colore scritto male: le barre restano come sono
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing()) setBarColors(a, b);
+                }
+            });
         }
 
         /** "ready", "loading" oppure "unavailable". */
@@ -355,17 +383,24 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- Barre di sistema e insets
 
-    /** Icone scure su barra di stato e di navigazione (lo sfondo dell'app è chiaro). */
-    private void useDarkSystemBarIcons() {
+    /**
+     * Le barre di sistema continuano il cielo e il terreno della schermata. Su Android 15+ sono trasparenti e
+     * si vede lo sfondo di root; prima si colorano con le API classiche. Icone scure solo sui colori chiari.
+     */
+    private void setBarColors(int top, int bottom) {
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom}));
         Window window = getWindow();
+        window.setStatusBarColor(top);
+        window.setNavigationBarColor(bottom);
+        boolean darkTop = isLight(top), darkBottom = isLight(bottom);
         if (Build.VERSION.SDK_INT >= 30) {
             try {
                 Object controller = Window.class.getMethod("getInsetsController").invoke(window);
                 if (controller != null) {
-                    int light = 8 /* APPEARANCE_LIGHT_STATUS_BARS */ | 16 /* APPEARANCE_LIGHT_NAVIGATION_BARS */;
+                    int status = 8 /* APPEARANCE_LIGHT_STATUS_BARS */, nav = 16 /* APPEARANCE_LIGHT_NAVIGATION_BARS */;
                     Class.forName("android.view.WindowInsetsController")
                             .getMethod("setSystemBarsAppearance", int.class, int.class)
-                            .invoke(controller, light, light);
+                            .invoke(controller, (darkTop ? status : 0) | (darkBottom ? nav : 0), status | nav);
                     return;
                 }
             } catch (Throwable ignored) {
@@ -373,9 +408,13 @@ public class MainActivity extends Activity {
             }
         }
         View decor = window.getDecorView();
-        decor.setSystemUiVisibility(decor.getSystemUiVisibility()
-                | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                | 0x00000010 /* SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, API 26 */);
+        int status = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR, nav = 0x00000010 /* SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, API 26 */;
+        int flags = decor.getSystemUiVisibility() & ~(status | nav);
+        decor.setSystemUiVisibility(flags | (darkTop ? status : 0) | (darkBottom ? nav : 0));
+    }
+
+    private static boolean isLight(int color) {
+        return Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114 > 170000;
     }
 
     /**

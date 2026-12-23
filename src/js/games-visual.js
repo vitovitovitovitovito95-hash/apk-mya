@@ -1,149 +1,209 @@
 'use strict';
+/* v10 — Laguna delle figure: Memoria Visiva (14), Ombra Giusta (32), Coppie Gemelle (33), Gira e Trova (76). */
 (function(NS){
-  const COLORS=['🔴','🔵','🟢','🟡','🟣','🟠'];
-  const SHAPES=['●','▲','■','◆','★','⬟'];
-  const ARROWS=['⬆️','➡️','⬇️','⬅️'];
+  const rnd=NS.rnd,pick=NS.pick,sh=NS.shuffle,E=NS.E,R=NS.range,bagPick=NS.bagPick;
 
-  function qShapes(level){
-    const band=NS.levelBand(level),mode=NS.rnd(0,Math.min(4,band));let seq=[],answer,hint;
-    if(mode===0){const a=NS.pick(COLORS),b=NS.pick(COLORS.filter(x=>x!==a));seq=[a,b,a,b,a];answer=b;hint='I due colori si alternano.';}
-    else if(mode===1){const a=NS.pick(SHAPES),b=NS.pick(SHAPES.filter(x=>x!==a)),c=NS.pick(SHAPES.filter(x=>x!==a&&x!==b));seq=[a,b,c,a,b];answer=c;hint='Si ripete un gruppo di tre forme.';}
-    else if(mode===2){const a=NS.pick(COLORS),b=NS.pick(COLORS.filter(x=>x!==a));seq=[a,a,b,a,a,b,a,a];answer=b;hint='Il terzo elemento di ogni gruppo cambia colore.';}
-    else if(mode===3){const start=NS.rnd(0,3),step=NS.pick([1,3]);seq=Array.from({length:5},(_,i)=>ARROWS[(start+i*step)%4]);answer=ARROWS[(start+5*step)%4];hint=step===1?'La freccia ruota di 90° a destra.':'La freccia ruota di 90° a sinistra.';}
-    else{const a=NS.pick(SHAPES),b=NS.pick(SHAPES.filter(x=>x!==a));seq=[a,b,b,a,b,b,a];answer=b;hint='Osserva il blocco di tre: una forma, poi due uguali.';}
-    return {prompt:'Quale figura viene dopo?',visual:`<div class="bigVisual">${seq.join(' ')} ?</div>`,options:NS.uniqueOptions(answer,[...COLORS,...SHAPES,...ARROWS]),answer,hint};
+  /* ==================== 14. MEMORIA VISIVA ====================
+     Le carte si guardano, si coprono e poi si interrogano: dov'era, chi manca, chi è nuovo, chi si è spostato.
+     Carico = carte da ricordare × tipo di domanda × somiglianza delle figure, meno il tempo per guardarle. */
+  const THINGS='🐶 🐱 🐰 🦊 🐼 🐸 🐵 🐷 🦁 🐢 🦋 🐝 🐙 🐳 🍎 🍌 🍓 🍉 🍩 🍦 🚗 🚲 🚀 ⛵ ⚽ 🎈 🎁 🔔 🔑 👑 🌵 🌻 🍄 ☂️ 🎸 🧸 🏠 👟 🎒 💎'.split(' ');
+  const K14={where1:1,gone:1.4,where2:1.8,new:1.95,where3:2.15,swap:2.4,move:2.4};
+  NS.defineLevels(14,[
+    {t:'Quattro carte: ricorda dov’era',k:'where',q:1,z:4,ms:3200,s:12},{t:'Sei carte: ricorda dov’era',k:'where',q:1,z:6,ms:3800,s:12},{t:'Sei carte: chi è sparito?',k:'gone',z:6,ms:4200,s:14},
+    {t:'Sei carte, due da ritrovare',k:'where',q:2,z:6,ms:4200,s:16},{t:'Sfida: otto carte, dov’era e chi manca',k:'mix',of:['where2','gone'],z:8,ms:5600,s:18},{t:'Nove carte: chi è arrivato di nascosto?',k:'new',z:9,ms:6000,s:18},
+    {t:'Nove figure che si somigliano, due da ritrovare',k:'where',q:2,z:9,sim:1,ms:6300,s:20},{t:'Due carte si sono scambiate: quali?',k:'swap',z:9,ms:6300,s:22},{t:'Le carte coperte si spostano: seguile con gli occhi!',k:'move',mv:2,q:1,z:9,ms:6000,s:16},
+    {t:'Sfida: dodici carte, domande diverse',k:'mix',of:['where3','new','swap'],z:12,ms:8400,s:28},{t:'Dodici carte simili, tre da ritrovare',k:'where',q:3,z:12,sim:1,ms:8400,s:30},{t:'Dodici carte simili: quali due si sono scambiate?',k:'swap',z:12,sim:1,ms:8600,s:30},
+    {t:'Dodici carte che si spostano quattro volte',k:'move',mv:4,q:2,z:12,ms:7800,s:22},{t:'Dodici carte simili in movimento',k:'move',mv:3,q:1,z:12,sim:1,ms:7800,s:22},{t:'Sfida d’oro: sedici carte',k:'mix',of:['where3','swap','move'],mv:3,q:2,z:16,ms:12000,s:36}
+  ],r=>{
+    const one=k=>k==='move'?K14.move+.13*r.mv+.2*((r.q||1)-1):K14[k==='where'?'where'+r.q:k],w=r.of?Math.max.apply(null,r.of.map(one)):one(r.k);
+    return w*(r.z+1)*(r.sim?1.22:1)*(1+Math.max(0,900-r.ms/r.z)/2600);
+  });
+  const LOOK=n=>{ // figure simili: poche forme in pochi colori
+    const S=sh(['circle','square','triangle','star','heart','diamond']).slice(0,n>9?4:3),C=sh(['r','b','y','g','p']).slice(0,n>12?4:n>9?3:3),o=[];S.forEach(s=>C.forEach(c=>o.push(NS.shape(s,c))));return sh(o);
+  };
+  NS.GEN[14]=function(l,cx){
+    const r=cx.row;let kind=r.of?bagPick(cx.mem,'k',r.of):r.k==='where'?'where'+r.q:r.k,q=/^where(\d)/.test(kind)?Number(kind.slice(5)):r.q||1;if(q&&/^where/.test(kind))kind='where';
+    const n=r.z,wide=NS.isLand()&&kind!=='gone',cols=n===4?2:wide&&n>=12?n/2:n===6||n===9||n===12&&!NS.isLand()?3:4,rows=n/cols,cw=cols===2?7.6:cols===3?6.7:5.3,ch=cols===2?7.2:rows===4?cols===3?6:5.3:5.9,pool=r.sim?LOOK(n+2):sh(THINGS).map(e=>E(e)),items=pool.slice(0,n),extra=pool.slice(n,n+4);
+    const spot=i=>'left:'+((i%cols)*cw+.15).toFixed(2)+'em;top:'+(Math.floor(i/cols)*ch+.15).toFixed(2)+'em;width:'+(cw-.4)+'em;height:'+(ch-.4)+'em';
+    const card=(h,i)=>'<button type="button" class="fcd" data-tap="'+i+'" style="'+spot(i)+'"><span class="fr">'+h+'</span><span class="bk"></span></button>';
+    const ASK={gone:'Chi è sparito?',new:'Chi è arrivato di nascosto?',swap:'Quali due carte si sono scambiate?'};
+    const targets=sh(R(n)).slice(0,kind==='swap'?2:kind==='where'||kind==='move'?q:1),goneOpts=kind==='gone'?sh([items[targets[0]]].concat(extra.slice(0,3))):null;
+    const pics=(r.sim?1.0:1);
+    return {
+      ask:'Guarda bene le carte!',say:kind==='gone'||kind==='new'||kind==='swap'?ASK[kind]:'Guarda bene le carte!',vis:'<div class="mem" style="width:'+(cols*cw)+'em;height:'+(rows*ch)+'em">'+items.map(card).join('')+'<i class="look" style="-webkit-animation-duration:'+r.ms+'ms;animation-duration:'+r.ms+'ms"></i></div>',
+      below:kind==='gone'?'<div class="goneO" style="visibility:hidden">'+goneOpts.map((h,i)=>'<button type="button" class="opt" data-tap="o'+i+'">'+h+'</button>').join('')+'</div>':'',hold:true,kind:kind,targets:targets,pics:pics,
+      why:kind==='swap'?'Queste due si sono scambiate di posto.':kind==='gone'?'Mancava questa carta.':kind==='new'?'Questa carta prima non c’era.':'Era qui!',tip:'Dai un nome a ogni riga di carte e ripetilo a bassa voce.',
+      ready:function(root,api){
+        const st=this,cs=[].slice.call(root.querySelectorAll('.fcd')),h3=root.querySelector('.ask h3'),mem=root.querySelector('.mem'),say=h=>{h3.innerHTML=NS.emojify(h);NS.fx.replay(h3,'popq');},turn=(c,down)=>c.classList.toggle('down',down);
+        st.found=0;st.cs=cs;st.pos=R(n);
+        st.askNext=()=>{say('Dov’è '+'<span class="aim">'+items[targets[st.found]]+'</span>'+' ?'+(q>1?' <small>'+(st.found+1)+'/'+q+'</small>':''));};
+        api.later(()=>{
+          mem.classList.add('go');cs.forEach((c,i)=>setTimeout(()=>turn(c,true),i*28));api.sound('flip');
+          const t0=420+n*28;
+          if(kind==='where')api.later(()=>{st.askNext();api.go();},t0);
+          else if(kind==='move'){
+            let k=0;say('Segui le carte!');
+            const hop=()=>{ // due carte coperte si scambiano di posto davanti agli occhi
+              if(k>=r.mv){st.askNext();api.go();return;}
+              let a=k===0?targets[0]:rnd(0,n-1),b;do{b=rnd(0,n-1);}while(b===a);k++;
+              const pa=st.pos[a],pb=st.pos[b];st.pos[a]=pb;st.pos[b]=pa;[a,b].forEach(x=>{cs[x].classList.add('mv');cs[x].style.left=((st.pos[x]%cols)*cw+.15)+'em';cs[x].style.top=(Math.floor(st.pos[x]/cols)*ch+.15)+'em';});api.sound('slide');
+              api.later(()=>{cs[a].classList.remove('mv');cs[b].classList.remove('mv');api.later(hop,160);},760);
+            };
+            api.later(hop,t0+250);
+          }else api.later(()=>{
+            const [a,b]=targets;
+            if(kind==='gone'){cs[a].querySelector('.fr').innerHTML='<b class="who">?</b>';cs[a].classList.add('void');root.querySelector('.goneO').style.visibility='visible';}
+            else if(kind==='new')cs[a].querySelector('.fr').innerHTML=NS.emojify(extra[0]);
+            else{const x=cs[a].querySelector('.fr'),y=cs[b].querySelector('.fr'),t=x.innerHTML;x.innerHTML=y.innerHTML;y.innerHTML=t;}
+            cs.forEach((c,i)=>setTimeout(()=>turn(c,false),i*22));api.sound('flip');say(ASK[kind]);api.later(()=>api.go(),260);
+          },t0+500);
+        },r.ms);
+      },
+      onTap:function(v,el,api){
+        const st=this,cs=st.cs;
+        if(kind==='gone'){if(v.charAt(0)!=='o')return;const ok=goneOpts[Number(v.slice(1))]===items[targets[0]];el.classList.add(ok?'right':'wrong');cs[targets[0]].querySelector('.fr').innerHTML=NS.emojify(items[targets[0]]);cs[targets[0]].classList.remove('void');return ok?api.win({el:el}):api.lose({el:el});}
+        const i=Number(v);
+        if(kind==='new'||kind==='swap'){
+          if(el.classList.contains('right'))return;
+          if(targets.indexOf(i)<0){el.classList.add('wrong');targets.forEach(t=>cs[t].classList.add('right'));return api.lose({el:el});}
+          el.classList.add('right');api.sound('pick');if(++st.found>=targets.length)api.win({el:el});return;
+        }
+        const t=targets[st.found];
+        if(i!==t){cs[i].classList.remove('down');cs[i].classList.add('wrong');cs[t].classList.remove('down');cs[t].classList.add('right');return api.lose({el:cs[i]});}
+        if(!el.classList.contains('down'))return;
+        el.classList.remove('down');el.classList.add('right');st.found++;if(st.found>=q)return api.win({el:el});api.sound('pick');st.askNext();
+      }
+    };
+  };
+
+  /* ==================== 32. OMBRA GIUSTA ====================
+     Le ombre sono le sagome vere degli oggetti 3D. Quanto si somigliano è misurato (shadow-data.js):
+     carico = tipo di ombra × risposte × somiglianza dei sosia. */
+  const SD=NS.SHADOWS,NEAR=SD.near.map(s=>s.split(',').map(x=>x.split(':').map(Number)));
+  const K32={pick:.8,rev:1.25,rot:1.8,two:2.15,mir:2.5,win:2.6,not:3.5,rotmir:3.85,three:4.1,winrot:4.3};
+  NS.defineLevels(32,[
+    {t:'Di chi è l’ombra? Tre oggetti molto diversi',k:'pick',o:3,sim:[0,45],s:16},{t:'Quattro oggetti: guarda bene il bordo',k:'pick',o:4,sim:[45,64],s:18},{t:'Sei oggetti con ombre che si somigliano',k:'pick',o:6,sim:[64,82],s:24},
+    {t:'Al contrario: scegli l’ombra dell’oggetto',k:'rev',o:4,sim:[60,78],s:24},{t:'Sfida: ombre quasi uguali',k:'mix',of:['pick','rev'],o:6,sim:[70,87],s:28},{t:'L’ombra è girata',k:'rot',o:4,sim:[55,74],s:28},
+    {t:'Due oggetti, una sola ombra',k:'two',o:4,sim:[50,72],s:32},{t:'Attento al verso: destra o sinistra?',k:'mir',o:4,sim:[50,74],s:32},{t:'Si vede solo un pezzo di ombra',k:'win',o:6,sim:[45,70],s:34},
+    {t:'Sfida: girate, doppie o allo specchio',k:'mix',of:['rot','two','mir','win'],o:6,sim:[60,82],s:38},{t:'Tre oggetti nell’ombra: chi NON c’è?',k:'not',o:4,sim:[45,72],s:40},{t:'Ombra girata E allo specchio',k:'rotmir',o:4,sim:[45,72],s:44},
+    {t:'Tre oggetti insieme: scegli il gruppo giusto',k:'three',o:4,sim:[55,78],s:50},{t:'Un pezzo di ombra, e per di più girato',k:'winrot',o:6,sim:[50,72],s:52},{t:'Sfida d’oro: tutte le ombre più difficili',k:'mix',of:['rotmir','three','winrot'],o:6,sim:[62,84],s:58}
+  ],r=>(r.of?Math.max.apply(null,r.of.map(k=>K32[k]))*1.04:K32[r.k])*(1+r.o/16)*(1+(r.sim[0]+r.sim[1])/300));
+  // vicini di un oggetto entro una fascia di somiglianza (mai quasi identici)
+  function sosia(i,n,band,ban){
+    const ok=NEAR[i].filter(x=>x[1]>=band[0]&&x[1]<=Math.min(band[1],88)&&(ban||[]).indexOf(x[0])<0).map(x=>x[0]);let o=sh(ok).slice(0,n);
+    if(o.length<n){const rest=sh(NEAR[i].filter(x=>x[1]<Math.min(band[1],88)&&o.indexOf(x[0])<0&&(ban||[]).indexOf(x[0])<0).map(x=>x[0]));o=o.concat(rest.slice(0,n-o.length));}
+    const twin=NEAR[i].filter(x=>x[1]>Math.min(band[1],88)).map(x=>x[0]); // troppo simili per questo livello
+    let g=0;while(o.length<n){const j=rnd(0,SD.list.length-1);if(j!==i&&o.indexOf(j)<0&&(ban||[]).indexOf(j)<0&&(twin.indexOf(j)<0||++g>400))o.push(j);}
+    return o;
   }
-
-  function qMatrix(level){
-    const band=NS.levelBand(level),colors=NS.shuffle(COLORS).slice(0,3),shapes=NS.shuffle(SHAPES).slice(0,3);
-    if(band<=2){
-      const s1=shapes[0],s2=shapes[1],c1=colors[0],c2=colors[1],token=(s,c)=>`<span class="vtoken" data-color="${c}">${c}${s}</span>`;
-      const answer=c2+s2;
-      return {prompt:'Completa la matrice logica',sub:'Nella colonna cambia la forma; nella riga cambia il colore.',visual:`<div class="matrix"><i>${token(s1,c1)}</i><i>${token(s1,c2)}</i><i>${token(s2,c1)}</i><i>?</i></div>`,options:NS.uniqueOptions(answer,[c1+s1,c2+s1,c1+s2,colors[2]+s2]),answer,hint:'Prendi il colore della casella sopra e la forma della casella a sinistra.'};
+  const im=(i,css,cls)=>'<span class="si'+(cls?' '+cls:'')+'"'+(css?' style="'+css+'"':'')+'>'+E(SD.list[i])+'</span>',tf=t=>'-webkit-transform:'+t+';transform:'+t;
+  NS.GEN[32]=function(l,cx){
+    const r=cx.row,k=r.of?bagPick(cx.mem,'k',r.of):r.k,turn=pick([90,180,270]),all=R(SD.list.length);let vis,opts,ans,ask='A chi appartiene l’ombra?',why='';
+    // oggetti usati da poco non tornano subito
+    cx.mem.seen=cx.mem.seen||[];const fresh=f=>{let c=all.filter(i=>cx.mem.seen.indexOf(i)<0&&f(i));if(!c.length)c=all.filter(f);const i=pick(c);cx.mem.seen.push(i);if(cx.mem.seen.length>40)cx.mem.seen.shift();return i;};
+    const crowd=i=>NEAR[i].filter(x=>x[1]>=r.sim[0]&&x[1]<=Math.min(r.sim[1],88)).length>=3;
+    const one=(i,css)=>'<div class="wall"><span class="shade">'+im(i,css)+'</span></div>',obj=i=>({v:String(i),h:im(i)});
+    if(k==='pick'||k==='rot'||k==='win'||k==='winrot'){
+      const i=fresh(j=>(r.sim[0]===0||crowd(j))&&(k==='pick'||SD.rot[j]<78)),al=[i].concat(sosia(i,r.o-1,r.sim));ans=String(i);opts=sh(al).map(obj);
+      if(k==='rot')ask='L’ombra è girata: di chi è?';if(/win/.test(k))ask='Si vede solo un pezzo di ombra: di chi è?';
+      const w=pick([[-6,-6],[-28,-6],[-6,-28],[-28,-28]]);
+      vis=/win/.test(k)?'<div class="wall oblo"><span class="shade" style="left:'+w[0]+'%;top:'+w[1]+'%">'+im(i,k==='winrot'?tf('rotate('+turn+'deg)'):'')+'</span></div>':one(i,k==='rot'?tf('rotate('+turn+'deg)'):'');why='Segui il bordo dell’ombra: è proprio '+SD.list[i]+'.';
+    }else if(k==='rev'||k==='mir'||k==='rotmir'){
+      const i=fresh(j=>k==='rev'?crowd(j):SD.mir[j]<74&&SD.rot[j]<80),T=k==='rotmir'?turn:0,al=[{i:i,m:0,t:T}];
+      if(k!=='rev')al.push({i:i,m:1,t:T});if(k==='rotmir'&&r.o>4)al.push({i:i,m:1,t:(T+180)%360});
+      sosia(i,r.o-al.length,r.sim).forEach(j=>al.push({i:j,m:0,t:T}));ans=i+'.0.'+T;ask=k==='rev'?'Qual è la sua ombra?':k==='mir'?'Qual è la sua ombra? Attento al verso!':'Trova la sua ombra: è girata!';
+      opts=sh(al).map(a=>({v:a.i+'.'+a.m+'.'+a.t,h:'<span class="shade">'+im(a.i,a.m||a.t?tf('rotate('+a.t+'deg) scaleX('+(a.m?-1:1)+')'):'')+'</span>'}));
+      vis='<div class="wall lit">'+im(i)+'</div>';why=k==='rev'?'Il bordo è lo stesso.':'Quella allo specchio guarda dall’altra parte.';
+    }else{ // ombre di gruppo
+      const m=k==='two'?2:3,g=[];while(g.length<m){const j=fresh(x=>g.indexOf(x)<0&&crowd(x)&&SD.rot[x]<88);g.push(j);}
+      const P=m===2?[[4,14,58],[38,30,58]]:[[0,24,50],[28,4,50],[50,32,50]],grp='<div class="wall"><span class="shade grp">'+g.map((i,j)=>im(i,'left:'+P[j][0]+'%;top:'+P[j][1]+'%;width:'+P[j][2]+'%;height:'+P[j][2]+'%')).join('')+'</span></div>';vis=grp;
+      if(k==='not'){const x=sosia(g[0],1,r.sim,g)[0];ask='Chi NON c’è nell’ombra?';ans=String(x);opts=sh(g.concat(x)).map(obj);why=SD.list[x]+' non c’è: gli altri tre sì.';}
+      else{
+        ask=m===2?'Quali due oggetti fanno l’ombra?':'Quali tre oggetti fanno l’ombra?';const key=a=>a.slice().sort((x,y)=>x-y).join('.'),sets=[g],seen={};seen[key(g)]=1;let guard=0;
+        while(sets.length<r.o&&guard++<200){const s=g.slice(),p=rnd(0,m-1);s[p]=sosia(g[p],1,r.sim,g)[0];if(sets.length>2&&rnd(0,1)){const p2=(p+1)%m;s[p2]=sosia(g[p2],1,r.sim,s)[0];}const kk=key(s);if(!seen[kk]){seen[kk]=1;sets.push(s);}}
+        ans=key(g);opts=sh(sets).map(s=>({v:key(s),h:'<span class="gset">'+s.map(i=>im(i)).join('')+'</span>'}));why='Nell’ombra ci sono '+g.map(i=>SD.list[i]).join(' ')+'.';
+      }
     }
-    const a=shapes[0],b=shapes[1],c=shapes[2],arr=[[a,b,c],[b,c,a],[c,a,'?']],answer=b;
-    return {prompt:'Completa la matrice 3×3',sub:'Ogni riga contiene le stesse tre forme, ma spostate.',visual:`<div class="matrix3">${arr.flat().map(x=>`<i>${x}</i>`).join('')}</div>`,options:NS.shuffle([a,b,c,SHAPES.find(x=>![a,b,c].includes(x))]),answer,hint:'Confronta l’ordine delle forme nelle tre righe.'};
-  }
+    return {
+      ask:ask,vis:vis,opts:opts,ans:ans,cols:/two|three/.test(k)?2:undefined,okind:'sil'+(/two|three/.test(k)?' set':''),why:why,tip:'Cerca una punta, un manico o un orecchio: di solito basta un particolare.',kind:k,
+      after:root=>{ // l'ombra si accende e mostra l'oggetto vero
+        [].forEach.call(root.querySelectorAll('.wall .shade'),s=>s.classList.add('on'));const p=root.querySelector('.oblo');if(p)p.classList.add('open');
+        const o=root.querySelector('.opt.right .shade');if(o)o.classList.add('on');
+      }
+    };
+  };
 
-  function qMirror(level){
-    const band=NS.levelBand(level),orig=NS.pick(ARROWS),vertical=band<=2?true:NS.rnd(0,1)===0;
-    const mapH={'⬅️':'➡️','➡️':'⬅️','⬆️':'⬆️','⬇️':'⬇️'},mapV={'⬅️':'⬅️','➡️':'➡️','⬆️':'⬇️','⬇️':'⬆️'};
-    const answer=(vertical?mapH:mapV)[orig];
-    return {prompt:`Specchio ${vertical?'verticale':'orizzontale'}: cosa vedi?`,visual:`<div class="bigVisual">${orig} 🪞 ?</div>`,options:NS.shuffle(ARROWS),answer,hint:vertical?'Destra e sinistra si scambiano.':'Alto e basso si scambiano.'};
-  }
+  /* ==================== 33. COPPIE GEMELLE ====================
+     Carico = mostriciattoli da confrontare × quanto sono simili, più le regole speciali. */
+  NS.defineLevels(33,[
+    {t:'Quattro mostriciattoli molto diversi',z:4,d:4,s:16},{t:'Sei mostriciattoli',z:6,d:4,s:20},{t:'Sei mostriciattoli più simili',z:6,d:2,s:24},{t:'Otto mostriciattoli',z:8,d:2,s:28},{t:'Sfida: nove, tutti dello stesso colore',z:9,d:2,one:1,s:32},
+    {t:'Dodici mostriciattoli',z:12,d:2,s:36},{t:'Nove, e cambia un solo dettaglio',z:9,d:1,one:1,s:38},{t:'Dodici con un solo dettaglio diverso',z:12,d:1,s:44},{t:'Trova due coppie di gemelli',z:12,d:1,p:2,s:54},
+    {t:'Sfida: sedici, un solo dettaglio diverso',z:16,d:1,s:56},{t:'I gemelli sono storti: gira la testa!',z:12,d:1,tilt:1,s:58},{t:'Gemelli di forma: il colore non conta',z:12,d:1,col:1,s:62},{t:'Sedici mostriciattoli storti',z:16,d:1,tilt:1,s:72},
+    {t:'Sedici storti, due coppie da trovare',z:16,d:1,p:2,tilt:1,s:86},{t:'Sfida d’oro: venti, e il colore non conta',z:20,d:1,col:1,s:92}
+  ],r=>r.z*({4:.62,2:1.05,1:1.42}[r.d])*(r.one?1.1:1)+(r.p?3.4:0)+(r.tilt?7.6:0)+(r.col?10:0));
+  NS.GEN[33]=function(l,cx){
+    const r=cx.row,Z=NS.MON_SIZE,p=r.p||1,key=a=>(r.col?a.filter((v,i)=>i!==1):a).join(''),feats=r.one||r.d===1?[2,3,4,5]:[0,1,2,3,4,5];
+    let twins,list,guard=0;
+    do{
+      const base=Z.map(z=>rnd(0,z-1)),seen={};list=[];twins=[];
+      const make=()=>{const a=base.slice(),k=r.d===1?rnd(1,2):r.d===2?rnd(2,3):rnd(4,5);sh(feats).slice(0,k).forEach(f=>{let v;do{v=rnd(0,Z[f]-1);}while(v===a[f]);a[f]=v;});if(r.d===4){a[0]=rnd(0,Z[0]-1);a[1]=rnd(0,Z[1]-1);}if(r.col)a[1]=rnd(0,Z[1]-1);return a;};
+      let g2=0;const uniqueN=r.z-p;while(list.length<uniqueN&&g2++<900){const a=list.length?make():base.slice(),k=key(a);if(!seen[k]){seen[k]=1;list.push(a);}}
+      if(list.length<uniqueN)continue;
+      const chosen=sh(R(uniqueN)).slice(0,p);chosen.forEach(i=>{const b=list[i].slice();if(r.col){do{b[1]=rnd(0,Z[1]-1);}while(b[1]===list[i][1]);}twins.push([list[i],b]);list.push(b);});
+      break;
+    }while(++guard<60);
+    list=sh(list);const pairs=twins.map(t=>[String(list.indexOf(t[0])),String(list.indexOf(t[1]))]),cols=r.z===4?2:r.z<=6||r.z===9||r.z===12&&!NS.isLand()?3:4,tilt=r.tilt?list.map(()=>pick([-1,1])*rnd(35,170)):null;
+    return {
+      ask:p===2?'Trova le due coppie di gemelli':r.col?'Trova i gemelli: il colore non conta!':'Trova i due gemelli identici',vis:NS.cards(list.map((a,i)=>tilt?'<span class="tl" style="'+tf('rotate('+tilt[i]+'deg)')+'">'+NS.monster(a)+'</span>':NS.monster(a)),cols,'mons z'+r.z),
+      pairs:pairs,list:list,why:'I gemelli hanno gli stessi occhi, la stessa bocca, la stessa testa e lo stesso disegno'+(r.col?', anche se il colore cambia':'')+'.',tip:'Scegli un particolare, per esempio la bocca, e controlla solo quello.',
+      // si toccano due carte: se non sono gemelle si perde una vita
+      onTap:function(v,el,api){
+        const st=this;st.done=st.done||[];if(st.done.indexOf(v)>=0)return;
+        if(st.first===v){el.classList.remove('sel');st.first=null;api.sound('tap');return;}
+        if(!st.first){st.first=v;st.el=el;el.classList.add('sel');api.sound('pick');return;}
+        const pr=st.pairs.filter(x=>x.indexOf(v)>=0&&x.indexOf(st.first)>=0)[0];st.el.classList.remove('sel');
+        if(!pr){st.el.classList.add('wrong');el.classList.add('wrong');st.pairs.forEach(x=>x.forEach(i=>{const n=document.querySelector('[data-tap="'+i+'"]');if(n)n.classList.add('right');}));return api.lose({el:el});}
+        st.el.classList.add('right');el.classList.add('right');st.done=st.done.concat(pr);st.first=null;
+        if(st.done.length===st.pairs.length*2)api.win({el:el});else{api.sound('pick');NS.fx.burst(el);}
+      }
+    };
+  };
 
-  function qBlocks(level){
-    const band=NS.levelBand(level),variant=NS.rnd(0,band>=4?2:1),a=NS.rnd(2,5+level),b=NS.rnd(2,5+level);
-    if(variant===0){const answer=a+b;return {prompt:'Quanti blocchi ci sono in tutto?',visual:`<div class="blockGroups"><div>${'🧱'.repeat(Math.min(a,10))}</div><div>${'🧱'.repeat(Math.min(b,10))}</div></div>`,sub:`Unisci un gruppo di ${a} e uno di ${b}.`,options:NS.uniqueOptions(answer,[answer+1,answer-1,Math.abs(a-b),answer+2]),answer:String(answer),hint:`Somma ${a} + ${b}.`};}
-    if(variant===1){const overlap=NS.rnd(1,Math.min(a,b)),answer=a+b-overlap;return {prompt:'Conta senza contare due volte',sub:`Due gruppi hanno ${overlap} ${overlap===1?'blocco in comune':'blocchi in comune'}.`,visual:`<div class="bigVisual">${a} 🧱 + ${b} 🧱 − ${overlap} comuni</div>`,options:NS.uniqueOptions(answer,[a+b,answer+1,answer-1,a+b-overlap+2]),answer:String(answer),hint:`Somma e poi togli ${overlap}.`};}
-    const total=a+b,answer=b;return {prompt:'Quanti blocchi sono nascosti?',visual:`<div class="bigVisual">${a} visibili + ❓ = ${total}</div>`,options:NS.uniqueOptions(answer,[answer+1,answer-1,total,a]),answer:String(answer),hint:`Fai ${total} − ${a}.`};
-  }
-
-  function qMaze(level){
-    const n=level<=4?4:level<=9?5:level<=12?6:7;
-    for(let attempt=0;attempt<50;attempt++){
-      const grid=Array.from({length:n},()=>Array(n).fill(0));
-      const walls=Math.min(n*n-3,Math.floor((level+2)*n/4));
-      for(let i=0;i<walls;i++){const r=NS.rnd(0,n-1),c=NS.rnd(0,n-1);if((r===0&&c===0)||(r===n-1&&c===n-1))continue;grid[r][c]=1;}
-      const q=[[0,0,0]],seen=new Set(['0,0']);let answer=-1;
-      while(q.length){const [r,c,d]=q.shift();if(r===n-1&&c===n-1){answer=d;break;}for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){const nr=r+dr,nc=c+dc,key=nr+','+nc;if(nr>=0&&nc>=0&&nr<n&&nc<n&&!grid[nr][nc]&&!seen.has(key)){seen.add(key);q.push([nr,nc,d+1]);}}}
-      if(answer>=0){const html=`<div class="maze" style="grid-template-columns:repeat(${n},${n>=7?26:30}px)">`+grid.flatMap((row,r)=>row.map((v,c)=>`<i class="${v?'wall':''} ${r===0&&c===0?'s':''} ${r===n-1&&c===n-1?'e':''}" style="width:${n>=7?26:30}px;height:${n>=7?26:30}px">${r===0&&c===0?'🐭':r===n-1&&c===n-1?'🧀':''}</i>`)).join('')+'</div>';return {prompt:'Qual è il cammino più corto?',sub:'Conta il minimo numero di passi da 🐭 a 🧀.',visual:html,options:NS.uniqueOptions(answer,[answer+1,answer+2,Math.max(1,answer-1),answer+3]),answer:String(answer),hint:'Puoi muoverti solo su, giù, destra o sinistra.'};}
-    }
-    return {prompt:'Qual è il cammino più corto?',options:['4','5','6','7'],answer:'6',hint:'Conta un passo per ogni casella.'};
-  }
-
-  function qLights(level){
-    const n=level<=5?3:level<=10?4:5,press=NS.rnd(0,n-1),before=Array(n).fill(0);[press-1,press,press+1].forEach(i=>{if(i>=0&&i<n)before[i]=1;});
-    return {prompt:'Quale interruttore spegne tutte le luci?',sub:'Premendo un interruttore cambiano quella luce e le vicine.',visual:`<div class="bigVisual">${before.map(x=>x?'💡':'⚫').join(' ')}</div>`,options:Array.from({length:n},(_,i)=>({label:`Interruttore ${i+1}`,value:String(i)})),answer:String(press),hint:'Cerca il centro del gruppo di luci accese.'};
-  }
-
-  function qMemory(level){
-    const pool=['🍎','🚗','🐶','⭐','🌈','⚽','🎈','🦋','🍦','🚀','🐱','🌙'],count=Math.min(8,3+Math.floor(level/2)),icons=NS.shuffle(pool).slice(0,count),pos=NS.rnd(0,icons.length-1),answer=icons[pos],id='mem_'+Math.random().toString(36).slice(2),delay=Math.max(1200,3600-level*140);
-    return {prompt:'Memorizza la sequenza!',sub:`Tra poco ti chiederò cosa c’era in posizione ${pos+1}.`,visual:`<div class="bigVisual" id="${id}">${icons.join(' ')}</div>`,options:NS.uniqueOptions(answer,pool),answer,hint:'Crea una piccola storia mentale con le immagini.',afterRender:()=>{const opts=document.querySelector('.options'),el=document.getElementById(id);if(!el)return;if(opts){opts.style.visibility='hidden';opts.style.pointerEvents='none';}setTimeout(()=>{if(!document.getElementById(id))return;el.textContent='❓ '.repeat(Math.min(icons.length,6));const h=document.querySelector('.question h3');if(h)h.textContent=`Cosa c’era in posizione ${pos+1}?`;if(opts){opts.style.visibility='visible';opts.style.pointerEvents='auto';}},delay);}};
-  }
-
-  function simulateRobot(r,c,d,cmds,size=4){for(const t of cmds){if(t==='R')d=(d+1)%4;else if(t==='L')d=(d+3)%4;else{const delta=[[-1,0],[0,1],[1,0],[0,-1]][d];r=NS.clamp(r+delta[0],0,size-1);c=NS.clamp(c+delta[1],0,size-1);}}return r+','+c;}
-  function qRobot(level){
-    const size=level<=10?4:5,dirs=ARROWS,d=NS.rnd(0,3),steps=Math.min(5,1+Math.floor((level-1)/3)),cmds=[];let r=Math.floor(size/2),c=Math.floor(size/2)-1,rr=r,cc=c,dd=d;
-    for(let i=0;i<steps;i++){let turn=steps===1?'F':NS.pick(['F','F','R','L']);cmds.push(turn);if(turn==='R')dd=(dd+1)%4;else if(turn==='L')dd=(dd+3)%4;else{const z=[[-1,0],[0,1],[1,0],[0,-1]][dd];rr=NS.clamp(rr+z[0],0,size-1);cc=NS.clamp(cc+z[1],0,size-1);}}
-    const target=rr+','+cc,correct=cmds.join(','),options=[correct],candidates=['F','R','L','F,F','R,F','L,F','F,R','F,L','F,F,F','R,F,F','L,F,F','F,R,F','F,L,F','R,F,L','L,F,R'];
-    for(const x of NS.shuffle(candidates)){if(options.length>=4)break;if(!options.includes(x)&&simulateRobot(r,c,d,x.split(','),size)!==target)options.push(x);}while(options.length<4)options.push('R,R');
-    let cells='';for(let y=0;y<size;y++)for(let x=0;x<size;x++)cells+=`<i>${y===r&&x===c?dirs[d]:y===rr&&x===cc?'🎯':''}</i>`;
-    return {prompt:'Quale programma porta il robot al bersaglio?',sub:'F = avanti, R = gira a destra, L = gira a sinistra.',visual:`<div class="robotgrid" style="grid-template-columns:repeat(${size},42px)">${cells}</div>`,options:NS.shuffle(options).map(x=>({label:x.replaceAll(',',' → '),value:x})),answer:correct,hint:'Segui un comando alla volta e ricorda dove guarda il robot.'};
-  }
-
-  function qMissingPiece(level){
-    const band=NS.levelBand(level),mode=NS.rnd(0,Math.min(3,band-1)),pool=[...COLORS,...SHAPES];
-    let pattern;
-    if(mode===0){const a=NS.pick(COLORS),b=NS.pick(COLORS.filter(x=>x!==a));pattern=[a,b,a,b,a,b];}
-    else if(mode===1){const a=NS.pick(SHAPES),b=NS.pick(SHAPES.filter(x=>x!==a)),c=NS.pick(SHAPES.filter(x=>x!==a&&x!==b));pattern=[a,b,c,a,b,c];}
-    else if(mode===2){const a=NS.pick(COLORS),b=NS.pick(COLORS.filter(x=>x!==a));pattern=[a,a,b,a,a,b];}
-    else{pattern=['⬆️','➡️','⬇️','⬅️','⬆️','➡️'];}
-    const idx=NS.rnd(1,pattern.length-2),answer=pattern[idx],shown=pattern.map((x,i)=>i===idx?'❓':x);
-    return {prompt:'Quale pezzo manca?',sub:'Osserva tutta la sequenza prima di scegliere.',visual:`<div class="pieceStrip">${shown.map(x=>`<span>${x}</span>`).join('')}</div>`,options:NS.uniqueOptions(answer,pool.concat(ARROWS)),answer,hint:'Cerca il gruppo che si ripete prima e dopo il punto mancante.'};
-  }
-
-  function qColorMatrix(level){
-    const colors=NS.shuffle(COLORS).slice(0,level<=5?2:3),hard=level>=9;
-    if(!hard){const a=colors[0],b=colors[1],answer=a;return {prompt:'Completa la matrice di colori',visual:`<div class="matrix"><i>${a}</i><i>${b}</i><i>${b}</i><i>?</i></div>`,options:NS.uniqueOptions(answer,COLORS),answer,hint:'Le diagonali hanno lo stesso colore.'};}
-    const [a,b,c]=colors,grid=[[a,b,c],[b,c,a],[c,a,'?']],answer=b;
-    return {prompt:'Quale colore manca?',sub:'Ogni riga usa gli stessi tre colori spostati di una posizione.',visual:`<div class="matrix3">${grid.flat().map(x=>`<i>${x}</i>`).join('')}</div>`,options:NS.uniqueOptions(answer,COLORS),answer,hint:'Confronta la prima e la seconda riga: l’ordine ruota.'};
-  }
-
-  function qShapeMatrix(level){
-    const shapes=NS.shuffle(SHAPES).slice(0,level<=5?2:3),hard=level>=8;
-    if(!hard){const a=shapes[0],b=shapes[1],answer=b;return {prompt:'Completa la matrice di forme',visual:`<div class="matrix"><i>${a}</i><i>${b}</i><i>${a}</i><i>?</i></div>`,options:NS.uniqueOptions(answer,SHAPES),answer,hint:'Ogni riga contiene le stesse due forme nello stesso ordine.'};}
-    const [a,b,c]=shapes,grid=[[a,b,c],[c,a,b],[b,c,'?']],answer=a;
-    return {prompt:'Trova la forma mancante',sub:'Le tre forme cambiano posizione a ogni riga.',visual:`<div class="matrix3">${grid.flat().map(x=>`<i>${x}</i>`).join('')}</div>`,options:NS.uniqueOptions(answer,SHAPES),answer,hint:'Ogni forma deve comparire una volta per riga e per colonna.'};
-  }
-
-  function qVisualOdd(level){
-    const band=NS.levelBand(level),kind=NS.rnd(0,Math.min(2,band-1));let arr,idx=NS.rnd(0,5),hint;
-    if(kind===0){const normal=NS.pick(COLORS),odd=NS.pick(COLORS.filter(x=>x!==normal));arr=Array(6).fill(normal);arr[idx]=odd;hint='Uno solo ha un colore diverso.';}
-    else if(kind===1){const normal=NS.pick(SHAPES),odd=NS.pick(SHAPES.filter(x=>x!==normal));arr=Array(6).fill(normal);arr[idx]=odd;hint='Uno solo ha una forma diversa.';}
-    else{const normal='➡️',odd='⬅️';arr=Array(6).fill(normal);arr[idx]=odd;hint='Uno solo guarda nella direzione opposta.';}
-    return {prompt:'Dove si nasconde l’anomalia?',visual:`<div class="pieceStrip">${arr.map((x,i)=>`<span><small>${i+1}</small>${x}</span>`).join('')}</div>`,options:arr.map((_x,i)=>({label:`Pezzo ${i+1}`,value:String(i)})),answer:String(idx),hint};
-  }
-
-  function qRotation(level){
-    const start=NS.rnd(0,3),turns=level<=5?1:level<=10?NS.pick([1,2]):NS.pick([1,2,3]),clockwise=level<=7?true:NS.rnd(0,1)===0;
-    const delta=clockwise?turns:-turns,answer=ARROWS[(start+delta+8)%4],degrees=turns*90;
-    return {prompt:'Come finisce la rotazione?',sub:`Ruota la freccia di ${degrees}° ${clockwise?'in senso orario':'in senso antiorario'}.`,visual:`<div class="bigVisual">${ARROWS[start]} 🔄 ?</div>`,options:NS.shuffle(ARROWS),answer,hint:`Fai ${turns} ${turns===1?'quarto di giro':'quarti di giro'} ${clockwise?'a destra':'a sinistra'}.`};
-  }
-
-  function qSymmetry(level){
-    const horizontalPairs=[['◀','▶'],['◢','◣'],['◤','◥'],['↙','↘']],verticalPairs=[['▲','▼'],['◢','◤'],['◣','◥'],['↗','↘']],vertical=level>=8&&NS.rnd(0,1)===1,pair=NS.pick(vertical?verticalPairs:horizontalPairs),answer=pair[1];
-    return {prompt:'Completa la figura simmetrica',sub:`Immagina uno specchio ${vertical?'orizzontale':'verticale'} sulla linea centrale.`,visual:`<div class="symmetry">${pair[0]} <b>|</b> ❓</div>`,options:NS.uniqueOptions(answer,['◀','▶','▲','▼','◢','◣','◤','◥','↙','↘','↗']),answer,hint:vertical?'La parte alta deve riflettersi in basso.':'La parte sinistra deve riflettersi a destra.'};
-  }
-
-  function qCompleteDrawing(level){
-    const band=NS.levelBand(level),a=NS.pick(SHAPES),b=NS.pick(SHAPES.filter(x=>x!==a)),c1=NS.pick(COLORS),c2=NS.pick(COLORS.filter(x=>x!==c1));
-    const token=(c,s)=>c+s;let seq,answer,hint;
-    if(band<=2){seq=[token(c1,a),token(c1,b),token(c2,a),token(c2,b)];answer=token(c1,a);hint='Cambiano prima la forma e poi il colore.';}
-    else{seq=[token(c1,a),token(c2,b),token(c1,b),token(c2,a),token(c1,a)];answer=token(c2,b);hint='Colore e forma seguono due alternanze diverse.';}
-    return {prompt:'Completa il disegno',visual:`<div class="pieceStrip">${seq.join(' ')} ❓</div>`,options:NS.uniqueOptions(answer,[token(c1,a),token(c1,b),token(c2,a),token(c2,b)]),answer,hint};
-  }
-
-  function qSecretRule(level){
-    const band=NS.levelBand(level),rule=NS.rnd(0,band>=4?2:1);
-    if(rule===0){const goodColor=NS.pick(COLORS.slice(0,4)),goodShape=NS.pick(SHAPES.slice(0,4)),answer=goodColor+goodShape,options=[answer,NS.pick(COLORS.filter(x=>x!==goodColor))+goodShape,goodColor+NS.pick(SHAPES.filter(x=>x!==goodShape)),NS.pick(COLORS.filter(x=>x!==goodColor))+NS.pick(SHAPES.filter(x=>x!==goodShape))];return {prompt:'Quale pezzo segue la regola segreta?',sub:`Regola: deve avere il colore ${goodColor} E la forma ${goodShape}.`,options:NS.shuffle(options),answer,hint:'Controlla entrambe le caratteristiche, non soltanto una.'};}
-    if(rule===1){const answer='★★★',options=['★','★★','★★★','★★★★'];return {prompt:'Quale gruppo segue la regola?',sub:'Regola: il gruppo deve contenere esattamente 3 stelle.',options:NS.shuffle(options),answer,hint:'Conta con calma gli elementi.'};}
-    const answer='🔴▲',options=['🔴▲','🔴■','🔵▲','🔵■'];return {prompt:'Scopri il pezzo corretto',sub:'Regola: rosso + triangolo. Devi rispettare due condizioni.',options:NS.shuffle(options),answer,hint:'Cerca prima il colore, poi verifica la forma.'};
-  }
-
-  function qOverlap(level){
-    const a=NS.pick(['●','▲','■','◆']),b=NS.pick(['★','+','×','○']),answer=a+b,reverse=b+a;
-    if(level<=7)return {prompt:'Qual è il risultato della sovrapposizione?',visual:`<div class="bigVisual">${a} + ${b} → ?</div>`,sub:'Il risultato deve contenere entrambi i simboli.',options:NS.uniqueOptions(answer,[a,b,reverse,a+a,b+b]),answer,hint:'Nessun simbolo scompare: uniscili nello stesso pezzo.'};
-    const c=NS.pick(['●','▲','■']),combo=a+b+c,remove=NS.pick([a,b,c]),answer2=combo.replace(remove,'');
-    return {prompt:'Quale figura resta?',visual:`<div class="bigVisual">${combo} − ${remove} → ?</div>`,options:NS.uniqueOptions(answer2,[a+b,b+c,a+c,a,b,c]),answer:answer2,hint:`Togli soltanto ${remove} dalla figura composta.`};
-  }
-
-  function qPuzzle3(level){
-    const colors=NS.shuffle(COLORS).slice(0,3),shapes=NS.shuffle(SHAPES).slice(0,3),combined=level>=9;
-    if(!combined){const grid=[[colors[0],colors[1],colors[2]],[colors[1],colors[2],colors[0]],[colors[2],colors[0],'?']],answer=colors[1];return {prompt:'Completa il puzzle 3×3',sub:'Ogni riga e colonna usa i tre colori una volta sola.',visual:`<div class="matrix3">${grid.flat().map(x=>`<i>${x}</i>`).join('')}</div>`,options:NS.uniqueOptions(answer,COLORS),answer,hint:'Controlla contemporaneamente riga e colonna.'};}
-    const tok=(r,c)=>colors[r]+shapes[c],grid=[[tok(0,0),tok(1,1),tok(2,2)],[tok(1,2),tok(2,0),tok(0,1)],[tok(2,1),tok(0,2),'?']],answer=tok(1,0),pool=[];for(const c of colors)for(const s of shapes)pool.push(c+s);
-    return {prompt:'Completa il puzzle avanzato',sub:'Colore e forma seguono due schemi contemporaneamente.',visual:`<div class="matrix3 compact">${grid.flat().map(x=>`<i>${x}</i>`).join('')}</div>`,options:NS.uniqueOptions(answer,pool,4),answer,hint:'Controlla separatamente la sequenza dei colori e quella delle forme.'};
-  }
-
-  NS.VisualGames={8:qShapes,9:qMatrix,10:qMirror,11:qBlocks,12:qMaze,13:qLights,14:qMemory,15:qRobot,21:qMissingPiece,22:qColorMatrix,23:qShapeMatrix,24:qVisualOdd,25:qRotation,26:qSymmetry,27:qCompleteDrawing,28:qSecretRule,29:qOverlap,30:qPuzzle3};
+  /* ==================== 76. GIRA E TROVA ====================
+     Rotazione mentale: carico = quadretti × angolo × trappole allo specchio. La soluzione si raddrizza sotto gli occhi. */
+  NS.defineLevels(76,[
+    {t:'Tre figure facili, girate',q:4,o:3,k:'same',easy:1,s:18},{t:'Figure da quattro quadretti',q:4,o:3,k:'same',s:20},{t:'Cinque quadretti, risposte quasi uguali',q:5,o:4,k:'same',s:24},{t:'Attento allo specchio!',q:4,o:4,k:'same',mir:1,s:28},
+    {t:'Sfida: cinque quadretti e specchi',q:5,o:4,k:'same',mir:1,s:30},{t:'Uno è allo specchio: qual è?',q:5,o:4,k:'odd',s:32},{t:'Un quadretto speciale: dov’è finito?',q:5,o:4,k:'same',mir:1,mark:1,s:36},{t:'Girate di traverso',q:5,o:4,k:'same',mir:1,step:45,s:38},
+    {t:'Trova le due figure giuste',q:5,o:6,k:'two',mir:1,s:44},{t:'Sfida: sei quadretti di traverso',q:6,o:6,k:'same',mir:1,step:45,s:48},{t:'Di traverso con il quadretto speciale',q:6,o:6,k:'same',mir:1,step:45,mark:1,s:52},{t:'Sei figure di traverso: una è allo specchio',q:6,o:6,k:'odd',step:45,mark:1,s:56},
+    {t:'Due figure giuste e il quadretto speciale',q:6,o:6,k:'two',mir:1,step:45,mark:1,s:62},{t:'Sette quadretti, angoli strani',q:7,o:6,k:'same',mir:1,step:15,mark:1,s:66},{t:'Sfida d’oro: sette quadretti, due giuste',q:7,o:6,k:'two',mir:1,step:15,mark:1,s:76}
+  ],r=>r.q*.7+(r.o-3)*.5+(r.mir?1.5:0)+(r.mark?.75:0)+({45:1.15,15:2.1}[r.step]||0)+({odd:1.9,two:1.2}[r.k]||0)-(r.easy?1.9:1.1));
+  const norm=cs=>{const mx=Math.min.apply(null,cs.map(c=>c[0])),my=Math.min.apply(null,cs.map(c=>c[1]));return cs.map(c=>[c[0]-mx,c[1]-my]);};
+  const code=(cs,mk)=>norm(cs).map((c,i)=>c.join(',')+(i===mk?'*':'')).sort().join(' ');
+  const rot90=cs=>cs.map(c=>[-c[1],c[0]]),flip=cs=>cs.map(c=>[-c[0],c[1]]);
+  const canon=(cs,mk)=>{let x=cs,o=[];for(let i=0;i<4;i++){o.push(code(x,mk));x=rot90(x);}return o.sort()[0];}; // uguale per tutte le rotazioni
+  NS.polyCanon=canon;
+  function grow(n){let cs=[[0,0]];while(cs.length<n){const c=pick(cs),d=pick([[1,0],[-1,0],[0,1],[0,-1]]),x=[c[0]+d[0],c[1]+d[1]];if(!cs.some(y=>y[0]===x[0]&&y[1]===x[1]))cs.push(x);}return norm(cs);}
+  const wide=cs=>Math.max(Math.max.apply(null,cs.map(c=>c[0])),Math.max.apply(null,cs.map(c=>c[1])))+1;
+  NS.GEN[76]=function(l,cx){
+    const r=cx.row,needMir=r.mir||r.k==='odd',C=pick(['b','g','p','o','r']);let a,mk;
+    do{a=r.easy?pick([[[0,0],[0,1],[0,2],[1,2]],[[0,0],[1,0],[2,0],[1,1]]]):grow(r.q);mk=r.mark?rnd(0,r.q-1):undefined;}while(wide(a)>(r.q>5?4:Math.min(4,r.q))||(needMir?canon(a,mk)===canon(flip(a),mk)||canon(a)===canon(flip(a)):r.q<4?false:wide(a)<2)||(!r.easy&&cx.mem.last===canon(a,mk)));
+    cx.mem.last=canon(a,mk);
+    const me=canon(a,mk),seen={};seen[me]=1;const EASY=[[[0,0],[1,0],[2,0],[3,0]],[[0,0],[1,0],[0,1],[1,1]],[[0,0],[1,0],[2,0],[1,1]],[[0,0],[0,1],[0,2],[1,2]]];const other=()=>{ // figura diversa: un quadretto spostato, o quello speciale in un altro posto
+      if(r.easy)for(const c of sh(EASY)){const k=canon(c);if(!seen[k]){seen[k]=1;return {c:c,m:undefined,ok:false};}}
+      for(let t=0;t<200;t++){let b=a.map(c=>c.slice()),m2=mk;if(r.mark&&rnd(0,2)===0){m2=rnd(0,r.q-1);}else{const i=rnd(0,r.q-1);b.splice(i,1);let x,g=0;do{const c=pick(b),d=pick([[1,0],[-1,0],[0,1],[0,-1]]);x=[c[0]+d[0],c[1]+d[1]];}while(b.some(y=>y[0]===x[0]&&y[1]===x[1])&&++g<30);b.splice(i,0,x);}
+        // resta un pezzo unico
+        const has=(x,y)=>b.some(c=>c[0]===x&&c[1]===y),q=[b[0]],vis={};vis[b[0].join()]=1;while(q.length){const c=q.pop();[[1,0],[-1,0],[0,1],[0,-1]].forEach(d=>{const x=c[0]+d[0],y=c[1]+d[1],k=x+','+y;if(has(x,y)&&!vis[k]){vis[k]=1;q.push([x,y]);}});}
+        if(Object.keys(vis).length<r.q||wide(norm(b))>4)continue;const k=canon(b,m2);if(!seen[k]&&(r.mir||canon(flip(b),m2)!==me)){seen[k]=1;return {c:norm(b),m:m2,ok:false};}}
+      return null;};
+    const step=r.step||90,ang=()=>{let v;do{v=rnd(1,360/step-1)*step;}while(step<90&&v%90===0);return v;},mirror={c:norm(flip(a)),m:mk,ok:false,mir:true},same=()=>({c:a,m:mk,ok:true}),L=[];
+    if(r.k==='odd'){L.push(mirror);while(L.length<r.o)L.push(same());}
+    else{L.push(same());if(r.k==='two')L.push(same());if(r.mir){L.push(mirror);seen[canon(flip(a),mk)]=1;if(r.o>4)L.push(Object.assign({},mirror));}while(L.length<r.o){const o=other();if(!o)break;L.push(o);}}
+    const used={},list=sh(L).map(o=>{let v,g=0;do{v=ang();}while(used[v]&&++g<20);used[v]=1;return Object.assign(o,{a:v});}),D=Math.max.apply(null,[a].concat(L.map(o=>o.c)).map(cs=>{const w=Math.max.apply(null,cs.map(c=>c[0]))+1,h=Math.max.apply(null,cs.map(c=>c[1]))+1;return Math.sqrt(w*w+h*h);})),draw=o=>'<span class="rt" style="'+tf('rotate('+o.a+'deg)')+'">'+NS.poly(o.c,C,{mark:o.m,d:D})+'</span>';
+    const good=list.map((o,i)=>(r.k==='odd'?!o.ok:o.ok)?String(i):null).filter(v=>v!==null),fix=root=>[].forEach.call(root.querySelectorAll('.g76 .cd'),(b,i)=>{if(good.indexOf(String(i))>=0){const s=b.querySelector('.rt');s.classList.add('go');s.style.webkitTransform=s.style.transform='rotate(0deg)';}});
+    const q={
+      ask:r.k==='odd'?'Una è allo specchio: qual è?':r.k==='two'?'Quali due sono uguali al modello?':'Quale è uguale al modello, solo girata?',
+      vis:'<div class="model">'+NS.poly(a,C,{mark:mk,d:D})+'</div>'+NS.cards(list.map(draw),r.o===3?3:r.o===4?2:3,'g76 o'+r.o),why:r.k==='odd'?'Guarda: anche se la giri, non diventa mai come il modello.':'Guarda come si raddrizza: diventa identica al modello.',tip:'Scegli un angolo della figura e segui da che parte gira.',after:fix,list:list.map(o=>({c:o.c,m:o.m,ok:o.ok,a:o.a})),model:{c:a,m:mk}
+    };
+    if(good.length>1)q.need=good;else q.ans=good[0];return q;
+  };
 })(window.LogicLand);

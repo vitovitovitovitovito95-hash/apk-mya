@@ -1,9 +1,22 @@
-# Due pipeline Android
+# APK Android
 
-**Samsung S24 Ultra**: `python android/build_s24_v5native.py`, usa `android/working-v5.0.1.apk` come base nativa testata dall'utente. Vengono sostituiti gli asset locali ed emessi `dist/LogicLandKids-v8-Samsung-S24Ultra.apk` firmato v1+v2. La firma proviene da `dist/LogicLandKids-v8-debug.p12` (alias `logicland-v8`).
+`python3 android/build_apk.py [asus] [s24]` crea i due APK in `dist/` dallo stesso codice: guscio nativo in `native_app/`, gioco in `app/`.
 
-**Asus Android 6.0.1**: `python android/build_apk.py`; genera `dist/LogicLandKids-v8-Asus-Android6.0.1.apk` per API23 con JS ES5. Firma v1 mediante `dist/LogicLandKids-debug.jks` (alias `logicland-debug`).
+| | Tablet Asus | Samsung S24 Ultra |
+|---|---|---|
+| Android | 6.0.1 (API 23, minSdk e targetSdk 23) | da 8.0 (minSdk 26, targetSdk 35) |
+| Pacchetto | `com.logicland.kids.v9asus` | `com.logicland.kids.v9s24` |
+| Classe | `v9asus/MainActivity` (in `src/tablet`), che usa quella comune senza la voce del telefono | `MainActivity` |
+| Firma | v1 | v1, v2, v3 |
+| Chiave | `LLK_KEYSTORE`, alias `logicland-debug` | `LLK_S24_KEYSTORE`, alias `logicland-v8` |
 
-**Opzione build nativa standard**: `android/build_android_native.py` conserva la pipeline originaria Claude (aapt2, javac, d8, zipalign, apksigner), richiede Android SDK e necessita di adattamento dei package/target per la build duale. Non è il builder usato per i file consegnati.
+Pacchetti, nome della classe e chiavi devono restare questi: altrimenti Android non aggiorna l'app già installata e i progressi restano nella vecchia.
+Le chiavi non stanno nel repository. Senza le variabili il programma crea una chiave di prova e lo dice.
 
-Le chiavi debug non sono nel ZIP sorgente: senza i keystore originali non si possono installare aggiornamenti firmati diversamente sopra lo stesso package. Una installazione con package nuovo è distinta e richiede importazione di backup. Chiave privata: conservarla fuori da chat pubbliche e repository.
+Strumenti: `apt install aapt dalvik-exchange zipalign apksigner android-sdk-platform-23 default-jdk-headless`.
+Con questi strumenti il codice del guscio produce un `classes.dex` identico a quello di `working-v5.0.1.apk`, l'APK già provato sul S24.
+
+Dopo la build: `python3 tests/apk_checks.py` controlla manifest, firme, codice, allineamento e file dell'app.
+
+Il guscio mostra il gioco in una WebView senza accesso a internet e offre al JavaScript `LLKAndroid`: `bars` (colori delle barre del telefono),
+`copyText` (appunti) e la voce del telefono come riserva. Il tasto Indietro chiama `LogicLand.handleBack()`. Girando lo schermo la partita non riparte.

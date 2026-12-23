@@ -1,4 +1,4 @@
-/* LogicLand Kids v9.3 – audio per la versione web (iPhone/iPad su claude.ai).
+/* LogicLand Kids v10 – audio per la versione web (iPhone/iPad su claude.ai).
    Le pronunce (stessi file dell'APK) sono raccolte in un pacchetto per lingua
    (audio/en.json, audio/es.json, audio/it.json) e suonate come data: URI. */
 (function(NS){

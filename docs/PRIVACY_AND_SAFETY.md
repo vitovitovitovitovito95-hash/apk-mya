@@ -6,7 +6,7 @@ LogicLand Kids è progettata per uso familiare e offline.
 - Nessuna pubblicità.
 - Nessun acquisto in-app.
 - Nessun analytics remoto incluso.
-- Nessun permesso INTERNET nel wrapper APK minimale.
+- L'APK non chiede nessun permesso, nemmeno quello per internet.
 - Dati e statistiche restano sul dispositivo.
 - Il backup è generato dall'utente e deve essere conservato in modo sicuro fuori dall'app.
 

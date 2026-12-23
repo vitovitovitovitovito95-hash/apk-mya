@@ -1,6 +1,9 @@
 /* Minimal polyfills for Android 6 / legacy Android System WebView. ES5 syntax only. */
 (function(){
-  if(!Array.from){Array.from=function(x){return Array.prototype.slice.call(x);};}
+  /* anche con la funzione di trasformazione: Array.from({length:3},f) deve funzionare nel motore 44 (Android 6) */
+  if(!Array.from){Array.from=function(x,f,c){var a=[],n=x&&x.length||0,i;for(i=0;i<n;i++)a.push(f?f.call(c,x[i],i):x[i]);return a;};}
+  if(!Array.prototype.fill){Array.prototype.fill=function(v,s,e){var n=this.length,i=s||0,z=e===undefined?n:e;for(;i<z;i++)this[i]=v;return this;};}
+  if(!Array.prototype.findIndex){Array.prototype.findIndex=function(fn,ctx){var i;for(i=0;i<this.length;i++)if(fn.call(ctx,this[i],i,this))return i;return -1;};}
   if(!Array.prototype.includes){Array.prototype.includes=function(v){return this.indexOf(v)!==-1;};}
   if(!String.prototype.includes){String.prototype.includes=function(v,p){return this.indexOf(v,p||0)!==-1;};}
   if(!String.prototype.repeat){String.prototype.repeat=function(n){var s='',i;for(i=0;i<n;i++)s+=String(this);return s;};}

@@ -1,64 +1,73 @@
-// QA completo: ogni gioco a domande, ogni livello, ogni domanda risposta correttamente;
-// giochi arcade/puzzle: avvio a ogni livello + tocchi casuali. Raccoglie errori JS e problemi di layout.
-const {chromium}=require('playwright');const http=require('http');const fs=require('fs');const path=require('path');
-const ROOT=process.argv[2];const VW=+(process.env.VW||384),VH=+(process.env.VH||832);const ONLY=process.env.ONLY?process.env.ONLY.split(',').map(Number):null;
-const LEVELS=process.env.LEVELS?process.env.LEVELS.split(',').map(Number):Array.from({length:15},(_,i)=>i+1);
-const PORT=8800+Math.floor(Math.random()*100);
-const srv=http.createServer((q,r)=>{let p=path.join(ROOT,decodeURIComponent(q.url.split('?')[0]));fs.readFile(p,(e,d)=>{if(e){r.writeHead(404);return r.end();}r.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html':p.endsWith('.css')?'text/css':p.endsWith('.js')?'application/javascript':'application/octet-stream'});r.end(d);});}).listen(PORT);
-const issues=[];function issue(g,l,msg){issues.push(`[${g} L${l}] ${msg}`);}
-async function setup(b){const ctx=await b.newContext({viewport:{width:VW,height:VH}});const pg=await ctx.newPage();pg.__errs=[];
-  pg.on('pageerror',e=>pg.__errs.push(e.message+' @ '+String(e.stack||'').split('\n').slice(1,3).join(' / ').replace(/http:\/\/localhost:\d+\//g,'')));pg.on('console',m=>{if(m.type()==='error'&&!/404|Failed to load/.test(m.text()))pg.__errs.push('console:'+m.text());});
-  await pg.goto(`http://localhost:${PORT}/index.html`);await pg.waitForTimeout(400);
-  await pg.evaluate(()=>{const NS=window.LogicLand;window.__q=null;for(const T of [NS.MathGames,NS.VisualGames,NS.EnglishGames])for(const k of Object.keys(T)){const f=T[k];T[k]=function(){const q=f.apply(this,arguments);window.__q=q;return q;};}
-    const st=NS.getState();st.settings.unlockAll=true;st.settings.sound=false;});
-  return pg;}
-const layoutJS=()=>{const W=innerWidth,out=[];if(document.documentElement.scrollWidth>W+1)out.push('pagina più larga dello schermo ('+document.documentElement.scrollWidth+'>'+W+')');
-  const seen=new Set();document.querySelectorAll('#app .question *, #app .arcadeMount *, #app .options *').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width||getComputedStyle(e).visibility==='hidden')return;if(r.right>W+3||r.left<-3){const n=(e.className&&e.className.baseVal===undefined?e.className:e.tagName)+'';if(!seen.has(n)){seen.add(n);out.push('fuori schermo: .'+n+' ['+Math.round(r.left)+','+Math.round(r.right)+']');}}});
-  document.querySelectorAll('.opt').forEach(o=>{if(o.scrollWidth>o.clientWidth+3)out.push('testo tagliato nel pulsante: '+o.textContent.slice(0,30));});return out.slice(0,6);};
-async function qGame(pg,g,L){
-  await pg.evaluate(([g,L])=>{const st=LogicLand.getState();st.games[g].level=L;LogicLand.startGame(g);},[g,L]);await pg.waitForTimeout(30);
-  await pg.evaluate(()=>LogicLand.beginLevel());
-  const n=await pg.evaluate(L=>LogicLand.questionsFor(L),L);
-  for(let i=0;i<n;i++){
-    await pg.waitForTimeout(90);
-    const r=await pg.evaluate(()=>{const q=window.__q;if(!q)return {err:'nessuna domanda'};const opts=[...document.querySelectorAll('.opt')];const vals=opts.map(o=>o.dataset.value);const labels=opts.map(o=>o.innerHTML.trim());
-      const res={prompt:(q.prompt||'').replace(/<[^>]+>/g,'').slice(0,50),n:opts.length,answer:String(q.answer),custom:!q.options};
-      if(q.options){res.hasAnswer=vals.includes(String(q.answer));res.dupVal=new Set(vals).size!==vals.length;res.dupLab=new Set(labels).size!==labels.length;res.emptyLab=labels.some(l=>!l.replace(/<[^>]+>/g,'').trim()&&!/<span|<i|<b/.test(l));}
-      return res;});
-    if(r.err){issue(g,L,r.err);break;}
-    if(!r.custom){if(r.n<2)issue(g,L,`solo ${r.n} opzioni: ${r.prompt}`);if(!r.hasAnswer)issue(g,L,`risposta ${r.answer} non tra le opzioni: ${r.prompt}`);if(r.dupVal)issue(g,L,`opzioni con valore duplicato: ${r.prompt}`);if(r.dupLab)issue(g,L,`opzioni identiche: ${r.prompt}`);if(r.emptyLab)issue(g,L,`opzione vuota: ${r.prompt}`);}
-    if(i===0||i===n-1){const lay=await pg.evaluate(layoutJS);lay.forEach(x=>issue(g,L,x));}
-    if(r.custom)await pg.evaluate(a=>LogicLand.submitCustomAnswer(a),r.answer);
-    else await pg.evaluate(()=>{const q=window.__q;const b=[...document.querySelectorAll('.opt')].find(o=>o.dataset.value===String(q.answer));LogicLand.answer(b);});
-    const fb=await pg.evaluate(()=>{const f=document.querySelector('#feedback .feedback');return f?f.className:'';});
-    if(!/good/.test(fb))issue(g,L,`risposta corretta non accettata (${fb||'nessun feedback'}): ${r.prompt}`);
-    await pg.evaluate(()=>LogicLand.advance());
-  }
-  await pg.waitForTimeout(60);
-  const end=await pg.evaluate(()=>({win:!!document.querySelector('.levelWin:not(.failLevel)'),fail:!!document.querySelector('.failLevel')}));
-  if(!end.win)issue(g,L,'il livello non si conclude con la vittoria');
-}
-async function aGame(pg,g,L){
-  await pg.evaluate(([g,L])=>{const st=LogicLand.getState();st.games[g].level=L;LogicLand.startGame(g);},[g,L]);await pg.waitForTimeout(30);
-  await pg.evaluate(()=>LogicLand.beginLevel());await pg.waitForTimeout(700);
-  const lay=await pg.evaluate(layoutJS);lay.forEach(x=>issue(g,L,x));
-  const empty=await pg.evaluate(()=>{const m=document.getElementById('arcadeMount');return !m||m.innerHTML.trim().length<20;});if(empty)issue(g,L,'area di gioco vuota');
-  for(let k=0;k<25;k++){
-    await pg.evaluate(()=>{const m=document.getElementById('arcadeMount');if(!m)return;const bs=[...m.querySelectorAll('button,[data-cell],.bgCell,.mvItem,.waterTube,.cmpSide,.chessSquare')].filter(b=>b.offsetParent);if(!bs.length)return;const b=bs[Math.floor(Math.random()*bs.length)];b.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
-    await pg.waitForTimeout(110);
-    const still=await pg.evaluate(()=>!!document.getElementById('arcadeMount'));if(!still)break;
-  }
-  await pg.evaluate(()=>LogicLand.renderHome());
-}
-(async()=>{const b=await chromium.launch();const pg0=await setup(b);
-  const games=await pg0.evaluate(()=>LogicLand.GAMES.map(g=>({id:g.id,arcade:!!g.arcade,name:g.name})));await pg0.context().close();
-  const list=games.filter(g=>!ONLY||ONLY.includes(g.id));
-  const W=+(process.env.WORKERS||4);let idx=0;
-  await Promise.all(Array.from({length:W},async()=>{const pg=await setup(b);while(idx<list.length){const g=list[idx++];
-    for(const L of LEVELS){const before=pg.__errs.length;try{if(g.arcade)await aGame(pg,g.id,L);else await qGame(pg,g.id,L);}catch(e){issue(g.id,L,'eccezione nel test: '+e.message.split('\n')[0]);}
-      pg.__errs.slice(before).forEach(e=>issue(g.id,L,'ERRORE JS: '+e));}
-    process.stderr.write(`${g.id} `);}
-    await pg.context().close();}));
+// Gioca TUTTE le domande di tutti i giochi a domande, a tutti i livelli, toccando come un dito le risposte giuste.
+// A ogni domanda controlla: errori, risposte (una sola giusta, niente doppioni), impaginazione, tocchi accettati, vittoria con 3 stelle.
+//   node tools/qa/qa_all.js [app|dist/web]     VW/VH schermo · LEVELS=1,5,15 · ONLY=31,32 · WORKERS=4 · SPEED=10 · REP=1 · SHOT=cartella
+const L=require('./lib.js'),path=require('path'),ROOT=path.resolve(process.argv[2]||'app'),SP=+(process.env.SPEED||10),REP=+(process.env.REP||1),SHOT=process.env.SHOT;
+const PLAYER=function(){ // gira nella pagina: legge la domanda e la risolve con tocchi veri sugli elementi
+  const S=()=>LogicLand.session(),$=s=>document.querySelector(s),$$=s=>[].slice.call(document.querySelectorAll(s)),tap=v=>$('[data-tap="'+v+'"]');
+  const press=el=>{if(!el)throw new Error('bersaglio inesistente');const r=el.getBoundingClientRect(),o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2};el.dispatchEvent(new MouseEvent('click',o));};
+  const wait=ms=>new Promise(k=>window.__realTimeout(k,ms));
+  const until=async(f,ms)=>{const t=performance.now();while(!f()){if(performance.now()-t>ms)return false;await wait(8);}return true;};
+  window.__player={
+    until:until,
+    seen:null,
+    // da chiamare appena compare la domanda: ciò che poi sparisce va guardato subito
+    look:()=>{const q=S().q;if(q.targets&&q.kind==='gone')q.__pic=tap(q.targets[0]).querySelector('.fr').innerHTML;},
+    check:()=>{
+      const s=S(),q=s.q,out=[],plain=h=>String(h).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+      if(!q.ask)out.push('manca la domanda');if(/undefined|NaN|\[object|null/.test(plain(q.ask)+' '+plain(q.vis)+' '+plain(q.sub||'')+' '+plain(q.why||'')+' '+plain(q.tip||'')))out.push('testo rotto: '+plain(q.ask)+' | '+plain(q.vis).slice(0,80)+' | '+plain(q.why||'').slice(0,80));
+      if(!q.why&&!q.quick)out.push('manca la spiegazione dell’errore: '+plain(q.ask));
+      if(q.opts){const v=$$('.opt').map(o=>o.getAttribute('data-v')),h=$$('.opt').map(o=>o.innerHTML);
+        if(v.length<2)out.push('una sola risposta');if(v.filter(x=>x===String(q.ans)).length!==1)out.push('la risposta giusta '+q.ans+' compare '+v.filter(x=>x===String(q.ans)).length+' volte tra '+v.join(' / '));
+        if(new Set(v).size!==v.length)out.push('risposte doppie: '+v.join(' / '));if(new Set(h).size!==h.length)out.push('risposte che si vedono uguali: '+plain(q.ask));
+        if(h.some(x=>!plain(x)&&!/<img|<svg|<i|<span/.test(x)))out.push('risposta vuota');}
+      return out;
+    },
+    solve:async()=>{
+      const s=S(),q=s.q,seg=s.i,open=()=>S()===s&&!s.locked;
+      const T=async v=>{if(!await until(()=>open(),4000))throw new Error('la domanda resta bloccata');press(tap(v));await wait(2);};
+      if(q.opts)press($('.opt[data-v="'+String(q.ans).replace(/["\\]/g,'\\$&')+'"]'));
+      else if(q.pad){for(const c of String(q.ans)){press($('[data-key="'+c+'"]'));await wait(1);}press($('[data-key="OK"]'));}
+      else if(q.need)for(const v of q.need)await T(v);
+      else if(q.full){const z=q.size,g=q.start.map(r=>r.slice());for(let y=0;y<z;y++)for(let x=0;x<z;x++)if(!g[y][x]){await T(y+','+x);await T('k'+q.full[y][x]);}}
+      else if(q.ids)for(const id of q.ids){await T('p'+id);await T('w'+id);}
+      else if(q.seq)for(const v of q.seq)await T(v);
+      else if(q.parts){const used={};for(const p of q.parts){const i=q.tiles.findIndex((t,k)=>t===p&&!used[k]);used[i]=1;await T('t'+i);}}
+      else if(q.pairs)for(const p of q.pairs){await T(p[0]);await T(p[1]);}
+      else if(q.targets){if(q.kind==='gone')press($$('.goneO [data-tap]').filter(b=>b.innerHTML===q.__pic)[0]);else for(const t of q.targets)await T(t);}
+      else if(q.neu)await T(q.neu);
+      else if(q.used)await T(q.ans.split(',')[0]);
+      else if(q.ans!==undefined)await T(q.ans);
+      else throw new Error('non so rispondere a '+q.ask);
+      if(!s.settled)throw new Error('risposta giusta non accettata');
+      const c=$$('.segs i')[seg];if(c&&c.className!=='ok')throw new Error('risposta giusta contata come errore');
+    }
+  };
+};
+(async()=>{
+  const srv=await L.serve(ROOT),b=await L.launch(),issues={},note=(g,l,m)=>{const k='['+g+'] '+m.replace(/\d+/g,'#');(issues[k]=issues[k]||{g:g,m:m,l:{}}).l[l]=1;},SZ=L.size(),stat={q:0,low:[]};
+  const p0=await L.open(b,srv.url,{}),games=(await p0.evaluate(()=>LogicLand.GAMES.filter(g=>!g.play).map(g=>g.id))).filter(g=>!process.env.ONLY||L.list(process.env.ONLY).indexOf(g)>=0);await p0.context().close();
+  const jobs=[];L.levels().slice().sort((a,b)=>b-a).forEach(l=>games.forEach(g=>{for(let r=0;r<REP;r++)jobs.push([g,l,r]);}));let k=0;const t0=Date.now();
+  await Promise.all(Array.from({length:+(process.env.WORKERS||4)},async()=>{
+    const p=await L.open(b,srv.url,{speed:SP});await p.evaluate(PLAYER);
+    while(k<jobs.length){
+      const [g,l,rep]=jobs[k++],e0=p.errs.length;
+      try{
+        await p.evaluate(([g,l])=>LogicLand.startLevel(g,l),[g,l]);
+        for(let i=0;i<40;i++){
+          const st=await p.evaluate(async i=>{const S=()=>LogicLand.session(),P=window.__player;if(!await P.until(()=>!S()||S().i===i&&S().q&&!S().settled,6000))return {err:'la domanda '+(i+1)+' non arriva'};if(!S())return {end:true};P.look();const out=P.check();if(!await P.until(()=>S()&&!S().locked,12000))return {err:'la domanda non si sblocca mai',out:out};return {out:out};},i);
+          if(st.end)break;(st.out||[]).forEach(m=>note(g,l,m));if(st.err){note(g,l,st.err);break;}
+          stat.q++;(await p.evaluate(L.layout,g===5||g===33||g===70?26:34)).forEach(m=>note(g,l,m));(await p.evaluate(L.rawEmoji)).forEach(m=>note(g,l,m));
+          if(SHOT&&i===0&&!rep)await p.screenshot({path:SHOT+'/q'+g+'_L'+l+'_'+SZ.width+'.png'});
+          await p.evaluate(()=>window.__player.solve());
+        }
+        const end=await p.evaluate(async()=>{const P=window.__player;await P.until(()=>document.querySelector('.rcard'),5000);const c=document.querySelector('.rcard');if(!c)return null;const n=document.querySelectorAll('.rStars>.on').length;return {stars:n,sw:document.documentElement.scrollWidth>innerWidth+1,h:c.getBoundingClientRect().height};});
+        if(!end)note(g,l,'il livello non arriva al risultato');else{if(end.stars<3)stat.low.push(g+'/L'+l+':'+end.stars);if(end.sw)note(g,l,'risultato più largo dello schermo');}
+      }catch(e){note(g,l,'BLOCCO: '+e.message.split('\n')[0].replace('page.evaluate: ',''));}
+      p.errs.slice(e0).forEach(e=>note(g,l,e));await p.evaluate(()=>LogicLand.renderHome()).catch(()=>{});
+    }
+    await p.context().close();
+  }));
   await b.close();srv.close();
-  const uniq=[...new Set(issues)];console.log(`\n${VW}x${VH}: ${uniq.length} problemi`);uniq.forEach(x=>console.log(x));
+  const out=Object.keys(issues).map(k=>issues[k]).sort((a,b)=>a.g-b.g);console.log('\n'+SZ.width+'×'+SZ.height+': '+jobs.length+' livelli, '+stat.q+' domande in '+Math.round((Date.now()-t0)/1000)+'s · problemi: '+out.length+(stat.low.length?' · senza 3 stelle: '+stat.low.join(' '):''));
+  out.forEach(x=>console.log('gioco '+x.g+' L'+Object.keys(x.l).join(',')+': '+x.m));process.exitCode=out.length?1:0;
 })();

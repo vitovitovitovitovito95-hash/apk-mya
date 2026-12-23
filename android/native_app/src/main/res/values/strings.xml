@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">LogicLand Kids</string>
+    <!-- La versione nel nome si riconosce subito fra le icone del telefono. -->
+    <string name="app_name">LogicLand v10</string>
 </resources>

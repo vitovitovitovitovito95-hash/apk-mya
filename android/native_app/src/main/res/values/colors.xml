@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Allineati a app/css/styles.css -->
-    <color name="llk_bg_top">#FFEDF9FF</color>
-    <color name="llk_bg_bottom">#FFFFFAF4</color>
+    <!-- Cielo e terreno della schermata iniziale (src/js/art.js) -->
+    <color name="llk_bg_top">#FF6F63FF</color>
+    <color name="llk_bg_bottom">#FFFFB0DC</color>
     <color name="llk_primary">#FF6C63FF</color>
 </resources>

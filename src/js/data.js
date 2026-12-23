@@ -1,43 +1,41 @@
 'use strict';
 (function(NS){
-  NS.AGE_PATHS = {
-    6:{title:'Primi Esploratori',icon:'🌱',subtitle:'Percorso 6 anni: giochi logici, inglese con audio, abilità e attività adattate anche al tablet Asus.'}
-  };
-
+  /* v10: 33 giochi (gli stessi della 9.3). play = gioco interattivo (modulo NS.PLAY), gli altri sono a domande (NS.GEN).
+     how = come si gioca, mostrato la prima volta. */
   NS.GAMES = [
-    {id:1,icon:'🔢',name:'Numero Mancante',desc:'Sequenze numeriche: la regola cambia davvero livello dopo livello.',group:'Logica matematica',world:'math',age:6},
-    {id:5,icon:'🔳',name:'Sudoku Junior',desc:'Ogni livello aggiunge simboli e più buchi da completare.',group:'Logica matematica',world:'math',age:6},
-    {id:7,icon:'🕵️',name:"Chi è l’intruso?",desc:'Trova l’elemento anomalo con differenze via via meno evidenti.',group:'Logica e attenzione',world:'logic',age:6},
-    {id:8,icon:'🔷',name:'Sequenze di Figure',desc:'Continua, completa e trova il pezzo mancante: colori, forme e direzioni.',group:'Logica figurata',world:'visual',age:6},
-    {id:9,icon:'🧠',name:'Matrici Logiche',desc:'Dalle semplici 2×2 alle matrici con doppia regola.',group:'Matrici figurate',world:'visual',age:6},
-    {id:11,icon:'🔷',name:'Blocchi Logici',desc:'Colore, forma, grandezza: trova e conta i blocchi con E, NON, OPPURE.',group:'Logica delle proprietà',world:'logic',age:6},
-    {id:14,icon:'🎨',name:'Memoria Visiva',desc:'Ricorda sequenze sempre più lunghe in tempi progressivamente più brevi.',group:'Memoria',world:'visual',age:6},
-    {id:16,icon:'🖼️',name:'English Picture Match',desc:'Immagini, parole, ascolto e audio: dai vocaboli base fino a B1.',group:'English',world:'english',age:6,eng:true},
-    {id:31,icon:'🍎',name:'Conta e Scegli',desc:'Conta, confronta e trova quantità nascoste con difficoltà crescente.',group:'Prime quantità',world:'math',age:6},
-    {id:32,icon:'🔎',name:'Ombra Giusta',desc:'Abbina figure e sagome con composizioni e distrattori più simili.',group:'Percezione visiva',world:'visual',age:6},
-    {id:33,icon:'👯',name:'Coppie Gemelle',desc:'Trova la coppia identica tra un numero crescente di figure simili.',group:'Attenzione visiva',world:'visual',age:6},
-    {id:34,icon:'🇬🇧',name:'Prime Parole Inglesi',desc:'Categorie, traduzioni e ascolto: dalle prime parole fino al livello B1.',group:'English',world:'english',age:6,eng:true},
-    {id:40,icon:'➕',name:'Somme di Oggetti',desc:'Conta e somma gruppi di oggetti: addizioni, sottrazioni, cestini uguali e problemi.',group:'Somme e problemi',world:'math',age:6,v9:true},
-    {id:41,icon:'🧮',name:'Equazioni con Figure',desc:'Ogni frutto vale un numero: scopri quale! Da 1 a 4 incognite.',group:'Logica matematica',world:'logic',age:6,v9:true},
-    {id:42,icon:'🔺',name:'Piramide dei Numeri',desc:'Ogni mattone è la somma dei due sotto: completa la piramide, anche all’indietro.',group:'Logica matematica',world:'math',age:6,v9:true},
-    {id:73,icon:'⚡',name:'Calcolo Lampo',desc:'Le operazioni compaiono e spariscono: calcola tutto a mente!',group:'Calcolo mentale',world:'brain',age:6,v9:true},
-    {id:70,icon:'🟨',name:'Griglia Lampo',desc:'Le caselle si accendono per un attimo: ricordale e toccale tutte.',group:'Memoria visiva',world:'brain',age:6,arcade:'flashgrid',v9:true},
-    {id:71,icon:'🔁',name:'Uguale o Diverso',desc:'La carta è uguale a quella di prima? E a quella di due carte fa?',group:'Memoria di lavoro',world:'brain',age:6,arcade:'nback',v9:true},
-    {id:72,icon:'🎨',name:'Colori Furbi',desc:'Colore dell’inchiostro o parola scritta? La regola cambia!',group:'Attenzione e flessibilità',world:'brain',age:6,arcade:'stroop',v9:true},
-    {id:74,icon:'💡',name:'Sequenza Luminosa',desc:'Le caselle si accendono una dopo l’altra: ripeti l’ordine, poi al contrario.',group:'Memoria di sequenze',world:'brain',age:6,arcade:'seqlight',v9:true},
-    {id:75,icon:'➡️',name:'Frecce in Fila',desc:'Segui la freccia centrale… ma se sono arancioni segui le altre!',group:'Attenzione',world:'brain',age:6,arcade:'arrows',v9:true},
-    {id:76,icon:'🔄',name:'Gira e Trova',desc:'Quale figura è la stessa, solo girata? Attenti allo specchio!',group:'Rotazione mentale',world:'brain',age:6,v9:true},
-    {id:77,icon:'🆕',name:'Mai Visto',desc:'Tocca ogni volta un oggetto nuovo: gli oggetti si mescolano a ogni tocco.',group:'Memoria di lavoro',world:'brain',age:6,arcade:'newone',v9:true},
-    {id:78,icon:'⚖️',name:'Più o Meno?',desc:'Quale lato vale di più? Puntini e operazioni, sempre più veloce.',group:'Senso del numero',world:'brain',age:6,arcade:'compare',v9:true},
-    {id:60,icon:'🇪🇸',name:'Parole Spagnole',desc:'Immagini, parole e ascolto in spagnolo: fino al solo ascolto.',group:'Español',world:'spanish',age:6,v9:true},
-    {id:61,icon:'💃',name:'Español: Frasi e Ascolto',desc:'Significati, frasi da completare, intrusi e frasi da capire ascoltando.',group:'Español',world:'spanish',age:6,v9:true},
-    {id:51,icon:'🧱',name:'Tetris Junior',desc:'Niente pallini: veri quadratini, più velocità e più pezzi a ogni livello.',group:'Abilità e spazio',world:'arcade',age:6,arcade:'tetris'},
-    {id:52,icon:'🟣',name:'Macchia Sprint',desc:'Schiva ostacoli sempre più veloci e stretti a ogni livello.',group:'Abilità e riflessi',world:'arcade',age:6,arcade:'dodge'},
-    {id:53,icon:'🪵',name:'Unlock Me',desc:'Libera il blocco rosso spostando gli ostacoli di legno.',group:'Spazio e pianificazione',world:'logic',age:6,arcade:'unblock'},
-    {id:54,icon:'🔗',name:'Connect the Dots',desc:'Collega i punti dello stesso colore senza incrociare i percorsi.',group:'Percorsi e colori',world:'logic',age:6,arcade:'dots'},
-    {id:55,icon:'🧪',name:'Water Sort Puzzle',desc:'Versa l’acqua fra le provette finché ogni colore è separato.',group:'Logica e ordinamento',world:'logic',age:6,arcade:'water'},
-    {id:56,icon:'⚫',name:'Dama Junior',desc:'Impara a saltare e catturare le pedine avversarie.',group:'Strategia',world:'logic',age:6,arcade:'checkers'},
-    {id:57,icon:'♞',name:'Scacchi Junior',desc:'Impara le mosse dei pezzi e completa piccole missioni.',group:'Strategia',world:'logic',age:6,arcade:'chess'}
+    {id:1,name:'Numero Mancante',desc:'Scopri la regola del trenino e trova il numero nascosto.',world:'math'},
+    {id:5,name:'Sudoku Junior',desc:'Riempi la griglia: niente doppioni in riga, colonna e riquadro.',world:'math'},
+    {id:7,name:'Chi è l’intruso?',desc:'Uno non c’entra con gli altri: trovalo e toccalo.',world:'logic'},
+    {id:8,name:'Sequenze di Figure',desc:'Quale perla continua la collana?',world:'visual'},
+    {id:9,name:'Matrici Logiche',desc:'Scopri le regole di righe e colonne e completa il quadro.',world:'visual'},
+    {id:11,name:'Blocchi Logici',desc:'Tocca solo i blocchi che rispettano la regola: E, NON, OPPURE.',world:'logic'},
+    {id:14,name:'Memoria Visiva',desc:'Guarda le carte, poi ricorda dov’erano.',world:'visual'},
+    {id:16,name:'English Picture Match',desc:'Parole inglesi con immagini, coppie e ascolto.',world:'english',eng:true},
+    {id:31,name:'Conta e Scegli',desc:'Conta, confronta e fai due conti: attento ai sosia!',world:'math'},
+    {id:32,name:'Ombra Giusta',desc:'A chi appartiene l’ombra?',world:'visual'},
+    {id:33,name:'Coppie Gemelle',desc:'Trova i due mostriciattoli identici.',world:'visual'},
+    {id:34,name:'Prime Parole Inglesi',desc:'Lettere, parole e frasi: scrivi in inglese!',world:'english',eng:true},
+    {id:40,name:'Somme di Oggetti',desc:'Piccoli problemi illustrati: aggiungi, togli, moltiplica, dividi.',world:'math'},
+    {id:41,name:'Equazioni con Figure',desc:'Ogni frutto vale un numero: scopri quale.',world:'logic'},
+    {id:42,name:'Piramide dei Numeri',desc:'Ogni mattone nasce dai due sotto di lui: costruiscila tutta.',world:'math'},
+    {id:73,name:'Calcolo Lampo',desc:'I conti appaiono e spariscono: falli a mente!',world:'brain'},
+    {id:70,name:'Griglia Lampo',desc:'Ricorda quali finestre si accendono.',world:'brain'},
+    {id:71,name:'Uguale o Diverso',desc:'La carta è uguale a quella di prima? E a due, tre carte fa?',world:'brain'},
+    {id:72,name:'Colori Furbi',desc:'Colore o parola? La regola cambia: non farti ingannare!',world:'brain'},
+    {id:74,name:'Sequenza Luminosa',desc:'Ripeti i salti della rana sulle ninfee.',world:'brain'},
+    {id:75,name:'Frecce in Fila',desc:'Da che parte nuota il pesce al centro?',world:'brain'},
+    {id:76,name:'Gira e Trova',desc:'Quale figura è la stessa, solo girata?',world:'brain'},
+    {id:77,name:'Mai Visto',desc:'Tocca sempre qualcosa che non hai ancora toccato.',world:'brain'},
+    {id:78,name:'Più o Meno?',desc:'Quale piatto della bilancia pesa di più?',world:'brain'},
+    {id:60,name:'Parole Spagnole',desc:'Parole spagnole con immagini, coppie e ascolto.',world:'spanish',eng:true},
+    {id:61,name:'Español: Frasi e Ascolto',desc:'Scrivi parole e frasi in spagnolo e capiscile ascoltando.',world:'spanish',eng:true},
+    {id:51,name:'Tetris Junior',desc:'Incastra i pezzi e completa le righe.',world:'arcade',play:'tetris',how:'Sposta e gira i pezzi con i pulsanti, oppure trascinali con il dito. Quando una riga è piena sparisce. Completa tutte le righe richieste!'},
+    {id:52,name:'Macchia Sprint',desc:'Guida la macchia tra gli ostacoli e raccogli le stelle.',world:'arcade',play:'dodge',how:'Tieni il dito sullo schermo e muovilo su e giù: la macchia lo segue. Passa nei varchi e non toccare gli ostacoli!'},
+    {id:53,name:'Unlock Me',desc:'Libera il blocco rosso spostando gli altri.',world:'logic',play:'unblock',how:'Trascina i blocchi di legno con il dito. Ognuno scorre solo nel suo verso. Fai uscire il blocco rosso dall’apertura a destra!'},
+    {id:54,name:'Connect the Dots',desc:'Unisci i colori uguali e riempi tutta la griglia.',world:'logic',play:'dots',how:'Trascina il dito da un pallino all’altro dello stesso colore. Le strade non si incrociano e tutta la griglia deve essere piena.'},
+    {id:55,name:'Water Sort Puzzle',desc:'Versa l’acqua finché ogni provetta ha un colore solo.',world:'logic',play:'water',how:'Tocca una provetta e poi quella dove versare. Si versa solo sopra lo stesso colore o in una provetta vuota.'},
+    {id:56,name:'Dama Junior',desc:'Muovi in diagonale, salta e cattura.',world:'logic',play:'checkers',how:'Muovi le pedine chiare in diagonale. Se puoi mangiare, devi farlo. In fondo alla damiera la pedina diventa dama e si muove anche all’indietro!'},
+    {id:57,name:'Scacchi Junior',desc:'Impara i pezzi, cattura e dai scacco matto.',world:'logic',play:'chess',how:'Tocca un pezzo bianco e poi una casella illuminata. Completa la missione scritta in alto entro le mosse indicate.'}
   ];
 
   const rows = [

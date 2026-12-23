@@ -23,4 +23,4 @@ jobs:
           python3 tools/build_pwa.py
           git diff --stat --exit-code app/js app/sw.js
       - name: Run tests
-        run: for t in tests/*.js; do echo "== $t"; node "$t"; done
+        run: node tests/run.js

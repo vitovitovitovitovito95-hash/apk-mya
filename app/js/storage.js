@@ -37,153 +37,171 @@ var __read = (this && this.__read) || function (o, n) {
     }
     return ar;
 };
+/* v10 — Salvataggio locale (schema 9). Per ogni gioco e per ogni livello si conserva il risultato
+   migliore: stelle (0-3) e punti (0-1000). I salvataggi e i codici di backup delle versioni
+   precedenti vengono convertiti senza togliere nulla di ciò che era già stato conquistato. */
 (function (NS) {
-    var KEY_V8 = 'logicland_kids_v8';
-    var KEY_V7 = 'logicland_kids_v7';
-    var KEY_V6 = 'logicland_kids_v6';
-    var KEY_V5 = 'logicland_kids_v5';
-    var KEY_V4 = 'logicland_kids_v4';
-    var KEY_V3 = 'logicland_kids_v3';
-    var KEY_V2 = 'logicland_kids_v2';
+    var KEY = 'logicland_kids_v9';
+    var OLD_KEYS = ['logicland_kids_v8', 'logicland_kids_v7', 'logicland_kids_v6', 'logicland_kids_v5', 'logicland_kids_v4', 'logicland_kids_v3', 'logicland_kids_v2'];
     var KEY_V1 = 'logicland_kids_v1';
+    var zeros = function () { return NS.range(NS.MAX_LEVEL).map(function () { return 0; }); };
+    var num = function (v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); };
+    function freshGame() { return { level: 1, wins: 0, best: 0, correct: 0, wrong: 0, lastPlayed: null, stars: zeros(), pts: zeros() }; }
+    NS.freshGame = freshGame;
     NS.defaultState = function () {
+        var now = new Date().toISOString();
         return {
             schema: NS.SCHEMA_VERSION,
             profile: { name: 'Esploratrice', age: 6, avatar: '🦊' },
-            settings: { sound: true, hints: true, animations: true },
-            economy: { coins: 0, stars: 0, streak: 0, xp: 0 },
-            totals: { correct: 0, wrong: 0, sessions: 0 },
-            games: Object.fromEntries(NS.GAMES.map(function (g) { return [g.id, { level: 1, wins: 0, best: 0, correct: 0, wrong: 0, lastPlayed: null }]; })),
+            settings: { sound: true, hints: true, animations: true, voice: true, unlockAll: false },
+            economy: { coins: 20, stars: 0, bonusStars: 0, streak: 0, xp: 0 },
+            totals: { correct: 0, wrong: 0, sessions: 0, points: 0 },
+            games: Object.fromEntries(NS.GAMES.map(function (g) { return [g.id, freshGame()]; })),
+            unlocked: {},
+            avatars: {},
             english: { words: {} },
             daily: { date: NS.localDateKey(), gamesCompleted: 0, englishCorrect: 0, claimed: false },
-            created: new Date().toISOString(),
-            updated: new Date().toISOString()
+            created: now, updated: now
         };
     };
+    /* Versioni fino alla 9.3: si conosceva solo il livello raggiunto. Ogni livello già superato vale 2 stelle
+       (l'ultimo tiene il voto migliore salvato), così nessun cancello delle stelle si richiude. */
+    function upgradeGame(old) {
+        var g = freshGame(), lv = NS.clamp(num(old.level, 1), 1, NS.MAX_LEVEL), wins = num(old.wins);
+        ['wins', 'correct', 'wrong'].forEach(function (k) { g[k] = Math.max(0, num(old[k])); });
+        g.best = NS.clamp(num(old.best), 0, 3);
+        g.lastPlayed = old.lastPlayed || null;
+        g.level = lv;
+        var passed = lv === NS.MAX_LEVEL && wins >= NS.MAX_LEVEL ? NS.MAX_LEVEL : lv - 1;
+        for (var i = 0; i < passed; i++) {
+            g.stars[i] = 2;
+            g.pts[i] = 750;
+        }
+        if (passed && g.best === 3) {
+            g.stars[passed - 1] = 3;
+            g.pts[passed - 1] = 900;
+        }
+        return g;
+    }
+    function cleanGame(raw) {
+        var old = raw || {};
+        if (!Array.isArray(old.stars))
+            return upgradeGame(old);
+        var g = freshGame();
+        ['wins', 'correct', 'wrong'].forEach(function (k) { g[k] = Math.max(0, num(old[k])); });
+        g.lastPlayed = old.lastPlayed || null;
+        for (var i = 0; i < NS.MAX_LEVEL; i++) {
+            g.stars[i] = NS.clamp(Math.round(num(old.stars[i])), 0, 3);
+            g.pts[i] = NS.clamp(Math.round(num((old.pts || [])[i])), 0, 1000);
+        }
+        g.best = Math.max.apply(null, g.stars);
+        g.level = NS.clamp(Math.round(num(old.level, 1)), 1, NS.MAX_LEVEL);
+        return g;
+    }
+    NS.starsOfGame = function (state, id) { return NS.sum((state.games[id] || freshGame()).stars); };
+    NS.totalStars = function (state) { return num(state.economy.bonusStars) + NS.sum(NS.GAMES.map(function (g) { return NS.starsOfGame(state, g.id); })); };
+    function normalize(raw) {
+        var base = NS.defaultState();
+        if (!raw || typeof raw !== 'object')
+            return base;
+        var s = __assign(__assign(__assign({}, base), raw), { profile: __assign(__assign({}, base.profile), (raw.profile || {})), settings: __assign(__assign({}, base.settings), (raw.settings || {})), economy: __assign(__assign({}, base.economy), (raw.economy || {})), totals: __assign(__assign({}, base.totals), (raw.totals || {})), unlocked: __assign({}, (raw.unlocked || {})), avatars: __assign({}, (raw.avatars || {})), english: __assign(__assign(__assign({}, base.english), (raw.english || {})), { words: __assign({}, ((raw.english || {}).words || {})) }), daily: __assign(__assign({}, base.daily), (raw.daily || {})) });
+        var oldSchema = num(raw.schema) < 9, games = raw.games || {};
+        s.games = Object.fromEntries(NS.GAMES.map(function (g) { return [g.id, cleanGame(games[g.id] || games[String(g.id)])]; }));
+        s.profile.age = NS.clamp(num(s.profile.age, 6), NS.MIN_AGE, NS.MAX_AGE);
+        ['coins', 'stars', 'bonusStars', 'streak', 'xp'].forEach(function (k) { s.economy[k] = Math.max(0, Math.round(num(s.economy[k]))); });
+        if (oldSchema) {
+            // le stelle accumulate prima non si perdono: la differenza diventa "stelle bonus"
+            s.economy.bonusStars = 0;
+            var counted = NS.totalStars(s), had = num((raw.economy || {}).stars);
+            s.economy.bonusStars = Math.max(0, had - counted);
+            // i giochi già provati restano aperti
+            NS.GAMES.forEach(function (g) { var x = s.games[g.id]; if (x.level > 1 || x.wins || x.correct || x.wrong)
+                s.unlocked[g.id] = 1; });
+            if (had > 0 || s.totals.sessions > 0)
+                s.fromOld = 1;
+        }
+        s.economy.stars = NS.totalStars(s);
+        s.schema = NS.SCHEMA_VERSION;
+        return s;
+    }
     function migrateV1(v1) {
-        var e_1, _a, e_2, _b;
-        var _c;
-        var out = NS.defaultState();
-        if (!v1 || typeof v1 !== 'object')
-            return out;
-        out.economy.coins = Number(v1.coins || 0);
-        out.economy.stars = Number(v1.stars || 0);
-        out.economy.streak = Number(v1.streak || 0);
-        out.totals.correct = Number(v1.totalCorrect || 0);
-        out.totals.wrong = Number(v1.totalWrong || 0);
+        var e_1, _a;
+        var out = { schema: 1, profile: {}, economy: { coins: num(v1.coins), stars: num(v1.stars), streak: num(v1.streak) },
+            totals: { correct: num(v1.totalCorrect), wrong: num(v1.totalWrong) }, games: v1.games || {}, english: { words: {} }, created: v1.created };
         try {
-            for (var _d = __values(NS.GAMES), _f = _d.next(); !_f.done; _f = _d.next()) {
-                var g = _f.value;
-                var old = (_c = v1.games) === null || _c === void 0 ? void 0 : _c[g.id];
-                if (old)
-                    out.games[g.id] = __assign(__assign({}, out.games[g.id]), old);
+            for (var _b = __values(Object.entries(v1.words || {})), _c = _b.next(); !_c.done; _c = _b.next()) {
+                var _d = __read(_c.value, 2), word = _d[0], old = _d[1];
+                out.english.words[word] = { correct: num(old.right), wrong: num(old.wrong), box: 1, due: Date.now(), lastSeen: num(old.last) };
             }
         }
         catch (e_1_1) { e_1 = { error: e_1_1 }; }
         finally {
             try {
-                if (_f && !_f.done && (_a = _d.return)) _a.call(_d);
+                if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
             finally { if (e_1) throw e_1.error; }
         }
-        try {
-            for (var _g = __values(Object.entries(v1.words || {})), _h = _g.next(); !_h.done; _h = _g.next()) {
-                var _j = __read(_h.value, 2), word = _j[0], old = _j[1];
-                out.english.words[word] = { correct: Number(old.right || 0), wrong: Number(old.wrong || 0), box: 1, due: Date.now(), lastSeen: Number(old.last || 0) };
-            }
-        }
-        catch (e_2_1) { e_2 = { error: e_2_1 }; }
-        finally {
-            try {
-                if (_h && !_h.done && (_b = _g.return)) _b.call(_g);
-            }
-            finally { if (e_2) throw e_2.error; }
-        }
-        out.created = v1.created || out.created;
-        out.updated = new Date().toISOString();
         return normalize(out);
     }
-    function normalize(raw) {
-        var e_3, _a;
-        var _b;
-        var base = NS.defaultState();
-        if (!raw || typeof raw !== 'object')
-            return base;
-        var merged = __assign(__assign(__assign({}, base), raw), { profile: __assign(__assign({}, base.profile), (raw.profile || {})), settings: __assign(__assign({}, base.settings), (raw.settings || {})), economy: __assign(__assign({}, base.economy), (raw.economy || {})), totals: __assign(__assign({}, base.totals), (raw.totals || {})), games: Object.fromEntries(NS.GAMES.map(function (g) { var _a, _b; return [g.id, __assign(__assign({}, base.games[g.id]), (((_a = raw.games) === null || _a === void 0 ? void 0 : _a[g.id]) || ((_b = raw.games) === null || _b === void 0 ? void 0 : _b[String(g.id)]) || {}))]; })), english: __assign(__assign(__assign({}, base.english), (raw.english || {})), { words: __assign({}, (((_b = raw.english) === null || _b === void 0 ? void 0 : _b.words) || {})) }), daily: __assign(__assign({}, base.daily), (raw.daily || {})) });
-        merged.profile.age = NS.clamp(Number(merged.profile.age) || 6, NS.MIN_AGE, NS.MAX_AGE);
-        try {
-            for (var _c = __values(NS.GAMES), _d = _c.next(); !_d.done; _d = _c.next()) {
-                var g = _d.value;
-                merged.games[g.id] = __assign(__assign({}, base.games[g.id]), (merged.games[g.id] || {}));
-                merged.games[g.id].level = NS.clamp(Number(merged.games[g.id].level) || 1, 1, NS.MAX_LEVEL);
-                merged.games[g.id].best = NS.clamp(Number(merged.games[g.id].best) || 0, 0, 3);
-            }
-        }
-        catch (e_3_1) { e_3 = { error: e_3_1 }; }
-        finally {
-            try {
-                if (_d && !_d.done && (_a = _c.return)) _a.call(_c);
-            }
-            finally { if (e_3) throw e_3.error; }
-        }
-        merged.schema = NS.SCHEMA_VERSION;
-        return merged;
-    }
     NS.ensureDaily = function (state) {
-        var _a;
         var today = NS.localDateKey();
-        if (((_a = state.daily) === null || _a === void 0 ? void 0 : _a.date) !== today)
+        if (!state.daily || state.daily.date !== today)
             state.daily = { date: today, gamesCompleted: 0, englishCorrect: 0, claimed: false };
         return state;
     };
+    NS.normalizeState = function (raw) { return NS.ensureDaily(normalize(raw)); };
     NS.loadState = function () {
-        var e_4, _a;
+        var e_2, _a;
         try {
-            var current = JSON.parse(localStorage.getItem(KEY_V8) || 'null');
+            var read = function (k) { return JSON.parse(localStorage.getItem(k) || 'null'); };
+            var current = read(KEY);
             if (current)
-                return NS.ensureDaily(normalize(current));
+                return NS.normalizeState(current);
             try {
-                for (var _b = __values([KEY_V7, KEY_V6, KEY_V5, KEY_V4, KEY_V3, KEY_V2]), _c = _b.next(); !_c.done; _c = _b.next()) {
-                    var key = _c.value;
-                    var old = JSON.parse(localStorage.getItem(key) || 'null');
+                for (var OLD_KEYS_1 = __values(OLD_KEYS), OLD_KEYS_1_1 = OLD_KEYS_1.next(); !OLD_KEYS_1_1.done; OLD_KEYS_1_1 = OLD_KEYS_1.next()) {
+                    var key = OLD_KEYS_1_1.value;
+                    var old = read(key);
                     if (old) {
-                        var migrated = normalize(old);
-                        localStorage.setItem(KEY_V8, JSON.stringify(migrated));
-                        return NS.ensureDaily(migrated);
+                        var m = NS.normalizeState(old);
+                        localStorage.setItem(KEY, JSON.stringify(m));
+                        return m;
                     }
                 }
             }
-            catch (e_4_1) { e_4 = { error: e_4_1 }; }
+            catch (e_2_1) { e_2 = { error: e_2_1 }; }
             finally {
                 try {
-                    if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
+                    if (OLD_KEYS_1_1 && !OLD_KEYS_1_1.done && (_a = OLD_KEYS_1.return)) _a.call(OLD_KEYS_1);
                 }
-                finally { if (e_4) throw e_4.error; }
+                finally { if (e_2) throw e_2.error; }
             }
-            var legacy = JSON.parse(localStorage.getItem(KEY_V1) || 'null');
-            if (legacy) {
-                var migrated = migrateV1(legacy);
-                localStorage.setItem(KEY_V8, JSON.stringify(migrated));
-                return NS.ensureDaily(migrated);
+            var v1 = read(KEY_V1);
+            if (v1) {
+                var m = NS.ensureDaily(migrateV1(v1));
+                localStorage.setItem(KEY, JSON.stringify(m));
+                return m;
             }
         }
         catch (err) {
-            console.warn('Storage load failed', err);
+            try {
+                console.warn('Lettura dati non riuscita', err);
+            }
+            catch (_e) { }
         }
         return NS.defaultState();
     };
-    // v9.3: il salvataggio non deve mai bloccare l'app (iPhone in navigazione privata,
-    // pagina ospitata in un riquadro protetto, memoria piena...).
+    // Il salvataggio non deve mai bloccare l'app (navigazione privata, pagina protetta, memoria piena…).
     NS.saveState = function (state) {
         state.updated = new Date().toISOString();
         state.schema = NS.SCHEMA_VERSION;
         NS.ensureDaily(state);
+        state.economy.stars = NS.totalStars(state);
         try {
-            localStorage.setItem(KEY_V8, JSON.stringify(normalize(state)));
+            localStorage.setItem(KEY, JSON.stringify(state));
         }
         catch (err) {
             try {
-                console.warn('Storage save failed', err);
+                console.warn('Salvataggio non riuscito', err);
             }
             catch (_e) { }
         }
@@ -194,70 +212,52 @@ var __read = (this && this.__read) || function (o, n) {
             catch (_e) { }
         }
     };
-    NS.normalizeState = function (raw) { return NS.ensureDaily(normalize(raw)); };
-    function checksum(json) { return Array.from(json).reduce(function (a, c) { return (a + c.charCodeAt(0)) % 65535; }, 0).toString(16); }
+    // Controllo del codice di backup, uguale su ogni motore. Le versioni vecchie contavano le emoji in due modi diversi
+    // (S24 e tablet Android 6): al ripristino valgono tutti e due, così un codice passa da un dispositivo all'altro.
+    function checksums(json) { var a = 0, b = 0; for (var i = 0; i < json.length; i++) {
+        var c = json.charCodeAt(i);
+        a = (a + c) % 65535;
+        if (c < 0xdc00 || c > 0xdfff)
+            b = (b + c) % 65535;
+    } return [a.toString(16), b.toString(16)]; }
     NS.exportBackup = function (state) {
-        var payload = { app: 'LogicLandKids', schema: NS.SCHEMA_VERSION, exportedAt: new Date().toISOString(), state: normalize(state) };
-        var json = JSON.stringify(payload);
-        return "LLK8.".concat(checksum(json), ".").concat(NS.safeB64Encode(json));
+        var json = JSON.stringify({ app: 'LogicLandKids', schema: NS.SCHEMA_VERSION, exportedAt: new Date().toISOString(), state: normalize(state) });
+        return 'LLK9.' + checksums(json)[0] + '.' + NS.safeB64Encode(json);
     };
     NS.importBackup = function (code) {
         var parts = String(code || '').trim().split('.');
-        if (parts.length !== 3 || !['LLK2', 'LLK3', 'LLK4', 'LLK5', 'LLK6', 'LLK7', 'LLK8'].includes(parts[0]))
+        if (parts.length !== 3 || !/^LLK[2-9]$/.test(parts[0]))
             throw new Error('Formato backup non riconosciuto');
-        var json = NS.safeB64Decode(parts[2]);
-        if (checksum(json) !== parts[1])
+        var json = '';
+        try {
+            json = NS.safeB64Decode(parts[2]);
+        }
+        catch (_e) {
+            throw new Error('Backup danneggiato o incompleto');
+        }
+        if (checksums(json).indexOf(parts[1]) < 0)
             throw new Error('Backup danneggiato o incompleto');
         var payload = JSON.parse(json);
         if (payload.app !== 'LogicLandKids' || !payload.state)
             throw new Error('Backup non valido');
-        return NS.ensureDaily(normalize(payload.state));
+        return NS.normalizeState(payload.state);
     };
-    NS.englishWordStats = function (state, word) { var base = { correct: 0, wrong: 0, box: 1, due: 0, lastSeen: 0 }; return __assign(__assign({}, base), (state.english.words[word] || {})); };
-    NS.recordEnglishResult = function (state, word, ok) {
-        var stat = NS.englishWordStats(state, word.en);
+    /* ===== Parole straniere: ripasso dilazionato (scatole di Leitner) ===== */
+    NS.wordStats = function (state, key) { return __assign({ correct: 0, wrong: 0, box: 1, due: 0, lastSeen: 0 }, (state.english.words[key] || {})); };
+    NS.recordWord = function (state, lang, word, ok) {
+        var key = lang === 'es' ? 'es:' + word.en : word.en, s = NS.wordStats(state, key);
         if (ok) {
-            stat.correct++;
-            stat.box = NS.clamp(stat.box + 1, 1, 6);
-            var intervals = [0, 1, 3, 7, 14, 30, 45];
-            stat.due = Date.now() + intervals[stat.box] * NS.DAY_MS;
+            s.correct++;
+            s.box = NS.clamp(s.box + 1, 1, 6);
+            s.due = Date.now() + [0, 1, 3, 7, 14, 30, 45][s.box] * NS.DAY_MS;
             state.daily.englishCorrect++;
         }
         else {
-            stat.wrong++;
-            stat.box = 1;
-            stat.due = Date.now() + 10 * 60 * 1000;
+            s.wrong++;
+            s.box = 1;
+            s.due = Date.now() + 10 * 60 * 1000;
         }
-        stat.lastSeen = Date.now();
-        state.english.words[word.en] = stat;
-    };
-    NS.selectEnglishWord = function (state, level) {
-        var e_5, _a;
-        var maxWordLevel = Math.min(8, NS.levelBand(level)), candidates = NS.WORDS.filter(function (w) { return w.lvl <= maxWordLevel; }), now = Date.now(), weighted = [];
-        try {
-            for (var candidates_1 = __values(candidates), candidates_1_1 = candidates_1.next(); !candidates_1_1.done; candidates_1_1 = candidates_1.next()) {
-                var word = candidates_1_1.value;
-                var s = NS.englishWordStats(state, word.en);
-                var weight = 1;
-                if (!s.lastSeen)
-                    weight += 2;
-                if (s.due <= now)
-                    weight += 3;
-                weight += Math.min(5, s.wrong * 2);
-                weight -= Math.min(2, Math.floor(s.correct / 4));
-                if ((word.cefr || '').startsWith('B1') && level < 11)
-                    weight = Math.max(1, weight - 2);
-                for (var i = 0; i < Math.max(1, weight); i++)
-                    weighted.push(word);
-            }
-        }
-        catch (e_5_1) { e_5 = { error: e_5_1 }; }
-        finally {
-            try {
-                if (candidates_1_1 && !candidates_1_1.done && (_a = candidates_1.return)) _a.call(candidates_1);
-            }
-            finally { if (e_5) throw e_5.error; }
-        }
-        return weighted[NS.rnd(0, weighted.length - 1)];
+        s.lastSeen = Date.now();
+        state.english.words[key] = s;
     };
 })(window.LogicLand);

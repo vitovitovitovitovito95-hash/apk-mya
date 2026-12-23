@@ -1,4 +1,4 @@
-/* LogicLand Kids v9.3 – salvataggio dei progressi nel cloud.
+/* LogicLand Kids v10 – salvataggio dei progressi nel cloud.
    Usato SOLO dalla versione web pubblicata su claude.ai (iPhone/iPad): l'APK non lo include.
    I progressi restano privati per ogni persona (data/users/<id>/), come previsto dalla piattaforma. */
 (function(NS){

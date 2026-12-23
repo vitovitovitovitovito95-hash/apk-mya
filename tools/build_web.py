@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Versione web per iPhone/iPad (pubblicata come pagina su claude.ai).
+"""Versione di riserva per iPhone/iPad, da pubblicare come pagina su claude.ai (quella principale è GitHub Pages).
 
 Copia app/ in dist/web/, toglie il service worker (non consentito nella pagina
 ospitata) e aggiunge web/cloud-save.js per salvare i progressi nel cloud.
@@ -25,7 +25,9 @@ p=os.path.join(OUT,'index.html'); html=open(p,encoding='utf-8').read()
 tag='<script src="js/app.js"></script>'
 assert tag in html
 html=html.replace(tag,tag+'\n  <script src="js/cloud-save.js"></script>')
-html=html.replace('<script src="js/games-english.js"></script>','<script src="js/audio-pack.js"></script>\n  <script src="js/games-english.js"></script>')
+snd='<script src="js/audio.js"></script>'
+assert snd in html
+html=html.replace(snd,'<script src="js/audio-pack.js"></script>\n  '+snd)
 html=html.replace('<script src="js/polyfills.js"></script>','<script>window.LLK_NO_SW=true;</script>\n  <script src="js/polyfills.js"></script>')
 open(p,'w',encoding='utf-8').write(html)
 n=sum(len(f) for _,_,f in os.walk(OUT))

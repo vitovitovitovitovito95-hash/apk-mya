@@ -1,4 +1,37 @@
 # Changelog
+## 10.0.0
+Stessi 33 giochi, tutti rifatti: grafica, contenuti, regole e ognuno dei 15 livelli. L'elenco completo è in `docs/LIVELLI.md`.
+
+**Livelli, punti e sblocchi**
+- Ogni livello porta una regola o una difficoltà nuova, scritta sulla mappa insieme a un indicatore da 1 a 100. `tests/levels_test.js`
+  controlla che i 495 livelli crescano sempre e con passi regolari.
+- Punti fino a 1.000 per livello: precisione, velocità (o bravura) e risposte di fila. Le tre stelle richiedono 900 punti senza errori.
+- Il livello 6 si apre con 8 stelle del gioco, l'11 con 18. Le stelle di tutti i giochi aprono i 25 giochi bloccati, da 3 a 140.
+- Gradi, medaglie alle sfide 5, 10 e 15, diamante con 45 stelle, missione del giorno, monete per aiuti, avatar e una vita in più.
+
+**Grafica**
+- Copertina disegnata per ogni gioco, un paesaggio per ogni mondo, mappa dei livelli a sentiero, nuova schermata del risultato.
+- Figure 3D incluse nell'app: sono uguali su tablet, S24 e iPhone (prima dipendevano dal telefono e su Android 6 mancavano).
+- Carattere Fredoka incluso. Nuova icona. Su Android le barre in alto e in basso prendono i colori del paesaggio.
+- Schermo girato di lato: titolo, cuori, tempo e aiuto in una riga sola, più colonne di carte, scacchiere più grandi e finestre su due colonne.
+
+**Giochi**
+- *Numeri*: problemi di Somme di Oggetti letti dalla voce guida, trenini, recinti e sosia da contare, calcoli a catena, Sudoku con figure e schemi unici.
+- *Logica e figure*: regole nuove in ogni livello per Intruso, Sequenze, Matrici, Blocchi, Equazioni, Memoria, Ombra, Gemelle e Gira e Trova.
+- *Mente*: Griglia Lampo da 3×3 a 8×12, Uguale o Diverso anche con 2 e 3 carte indietro, Frecce, Sequenza Luminosa, Mai Visto, Colori Furbi, Più o Meno.
+- *Lingue*: ascolto, indovinelli, dettati e frasi da ordinare. 1.095 voci registrate.
+- *Tetris*: gemme, pavimento che sale, righe insieme, pezzo in arrivo; 192 schemi provati uno per uno, così nessuna partita si vince per fortuna.
+  *Macchia Sprint*: prato, mare e spazio, con stelle, insetti e varchi mobili.
+- *Unlock Me*: solo trascinando, con pietre e cancelli. *Connect the Dots*: ponti e forme. *Water Sort*: strati misteriosi, lucchetti e boccette;
+  gli schemi sono scelti in modo che versando a caso non si vinca.
+- *Dama* (24 pedine) e *Scacchi* (32 pezzi): regole complete, missioni nei primi livelli e 8 avversari misurati in migliaia di partite.
+
+**Funzionamento**
+- Un solo codice per i due APK: il tablet ora ha l'icona, il tasto Indietro torna alla mappa e girando lo schermo la partita continua.
+- Tolto il codice delle versioni vecchie, che restava caricato sotto quello nuovo. Le copie di sicurezza dalla LLK2 in poi restano valide.
+- Prove nuove: robot che gioca ogni livello con il tocco vero, secondo calcolo indipendente di tutte le risposte, motore vero di Android 6 (Chromium 44).
+- Android: versionName 10.0.0, versionCode 100000, stesse chiavi e stessi pacchetti della 9.x.
+
 ## 9.3.0
 - **Conta e Scegli** rifatto: 15 livelli tutti diversi (contare 1 o 3 tipi di oggetti, somme, "quanti in più",
   oggetti quasi uguali, operazioni in 2 passi, zone colorate GIALLO/BLU, oggetti che si coprono dopo pochi secondi).
